@@ -1223,17 +1223,16 @@ div[data-baseweb="popover"] li[role="option"][aria-selected="true"] {
     background: var(--surface-3) !important;
 }
 
-/* ---------- 上部バー（コンテナ key="topbar"） ---------- */
+/* ---------- 上部バー（コンテナ key="topbar"：Figma 完全準拠） ---------- */
 .st-key-topbar {
     position: sticky; top: 0; z-index: 90;
-    background: var(--surface-glass);
-    -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2);
-    border-bottom: 1px solid var(--border-hairline);
-    padding: calc(var(--device-safe-top, env(safe-area-inset-top, 0px)) + 10px) 24px 10px calc(var(--device-safe-left, env(safe-area-inset-left, 0px)) + 64px) !important;
+    background: var(--canvas) !important;
+    border-bottom: 0 !important;
+    padding: calc(var(--device-safe-top, env(safe-area-inset-top, 0px)) + 8px) 24px 8px calc(var(--device-safe-left, env(safe-area-inset-left, 0px)) + 60px) !important;
     margin-left: -24px !important;
     margin-right: -24px !important;
     margin-top: -10px !important;
-    margin-bottom: 24px !important;
+    margin-bottom: 16px !important;
 }
 .st-key-topbar [data-testid="stHorizontalBlock"] {
     display: flex !important;
@@ -1244,6 +1243,12 @@ div[data-baseweb="popover"] li[role="option"][aria-selected="true"] {
 .st-key-topbar [data-testid="stHorizontalBlock"] > div:first-child {
     display: flex !important;
     align-items: center !important;
+    flex: 0 0 auto !important;
+}
+.st-key-topbar [data-testid="stHorizontalBlock"] > div:nth-child(2) {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
     flex: 1 1 auto !important;
 }
 .st-key-topbar [data-testid="stHorizontalBlock"] > div:last-child {
@@ -1251,70 +1256,59 @@ div[data-baseweb="popover"] li[role="option"][aria-selected="true"] {
     align-items: center !important;
     justify-content: flex-end !important;
     flex: 0 0 auto !important;
-    width: auto !important;
 }
 .st-key-topbar [data-testid="stPopover"] > button,
 [data-testid="stMain"] [data-testid="stPopover"] > button {
     display: inline-flex !important;
     align-items: center !important;
-    gap: 6px !important;
+    gap: 4px !important;
     background: transparent !important;
-    border: 1px solid transparent !important;
+    border: 0 !important;
     box-shadow: none !important;
     color: var(--ink-primary) !important;
     font-weight: 600 !important;
     border-radius: 8px !important;
-    font-size: 15px !important;
+    font-size: 16px !important;
     letter-spacing: -0.2px !important;
-    padding: 6px 12px !important;
+    padding: 6px 10px !important;
     min-height: 36px !important;
     height: 36px !important;
     transition: background 0.16s ease !important;
 }
+.st-key-topbar [data-testid="stPopover"] > button:hover,
 [data-testid="stMain"] [data-testid="stPopover"] > button:hover {
     background: var(--surface-3) !important; transform: none !important;
 }
-.st-key-tb_chip_video {
-    display: flex !important;
-    justify-content: flex-end !important;
-}
-.st-key-tb_chip_video button {
+
+/* Figma ChatGPT UI Kit: ✦ Get Plus ピルボタン風 */
+.figma-get-plus-pill {
+    background: #F3EEFF !important;
+    color: #7C3AED !important;
+    border: 1px solid rgba(124, 58, 237, 0.16) !important;
+    border-radius: 9999px !important;
+    padding: 4px 13px !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.01em !important;
     display: inline-flex !important;
     align-items: center !important;
     gap: 6px !important;
-    border-radius: 9999px !important;
-    background: var(--surface-2) !important;
-    border: 1px solid var(--border-hairline) !important;
-    color: var(--ink-primary) !important;
-    font-size: 13px !important;
-    font-weight: 500 !important;
-    padding: 5px 14px !important;
-    min-height: 32px !important;
-    height: 32px !important;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.02) !important;
-    white-space: nowrap !important;
-    transition: all 0.15s ease !important;
+    cursor: default !important;
+    user-select: none !important;
+    box-shadow: 0 1px 2px rgba(124, 58, 237, 0.05) !important;
 }
-.st-key-tb_chip_video button:hover {
-    background: var(--surface-3) !important;
-    border-color: var(--border-strong) !important;
-    color: var(--ink-primary) !important;
+@media (prefers-color-scheme: dark) {
+    .figma-get-plus-pill {
+        background: #2E2842 !important;
+        color: #DDD6FE !important;
+        border-color: rgba(221, 214, 254, 0.2) !important;
+    }
 }
 
-/* ---------- ウェルカム（ChatGPT UI Kit風 ミニマル・センター） ---------- */
-.mato-emblem {
-    width: 64px; height: 64px; border-radius: 18px;
-    overflow: hidden;
-    margin: 0 auto var(--space-4);
-    border: 1px solid var(--border-hairline);
-    box-shadow: var(--shadow-sm);
-}
-.mato-emblem img {
-    width: 100%; height: 100%; object-fit: cover;
-}
+/* ---------- ウェルカム（Figma ChatGPT UI Kit node-id=665-2049 完全準拠） ---------- */
 .welcome-hero {
     text-align: center;
-    margin: clamp(32px, 12vh, 100px) auto 20px;
+    margin: clamp(48px, 14vh, 120px) auto 24px;
     max-width: 680px;
     padding: 0 16px;
     display: flex;
@@ -1323,34 +1317,34 @@ div[data-baseweb="popover"] li[role="option"][aria-selected="true"] {
     justify-content: center;
 }
 .welcome-title {
-    font-family: var(--font-sans) !important;
-    font-size: clamp(24px, 3.6vw, 32px) !important;
-    font-weight: 600 !important; line-height: 1.35 !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans JP", sans-serif !important;
+    font-size: clamp(26px, 3.8vw, 34px) !important;
+    font-weight: 600 !important; line-height: 1.3 !important;
     letter-spacing: -0.02em !important; color: var(--ink-primary) !important;
-    margin: 0 0 10px !important;
+    margin: 0 0 12px !important;
 }
 .welcome-sub {
-    font-size: 14px !important; line-height: 1.7 !important;
+    font-size: 14px !important; line-height: 1.65 !important;
     color: var(--ink-muted) !important;
-    max-width: 500px; margin: 0 auto !important;
+    max-width: 520px; margin: 0 auto !important;
 }
 
 /* Figma ChatGPT UI Kit: ピル型プロンプト提案チップ群 */
 .welcome-chips-container {
-    max-width: 720px;
-    margin: 18px auto 0;
+    max-width: 760px;
+    margin: 20px auto 0;
     padding: 0 8px;
 }
 [class*="st-key-welcome_chip_"] button {
     background: var(--surface-2) !important;
-    color: var(--ink-secondary) !important;
+    color: var(--ink-primary) !important;
     border: 1px solid var(--border-subtle) !important;
     border-radius: var(--radius-full) !important;
     padding: 8px 14px !important;
     min-height: 38px !important;
     font-size: 13px !important;
     font-weight: 500 !important;
-    box-shadow: var(--shadow-sm) !important;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.03) !important;
     white-space: nowrap !important;
     transition: all 0.16s var(--ease) !important;
 }
@@ -1359,23 +1353,36 @@ div[data-baseweb="popover"] li[role="option"][aria-selected="true"] {
     border-color: var(--border-strong) !important;
     color: var(--ink-primary) !important;
     transform: translateY(-1px) !important;
-    box-shadow: var(--shadow-md) !important;
+    box-shadow: var(--shadow-sm) !important;
 }
 [class*="st-key-welcome_chip_"] button:active {
     transform: scale(0.98) !important;
 }
 
+/* Figma ChatGPT UI Kit: 下部リーガル・ポリシー表記 */
+.welcome-legal-caption {
+    text-align: center !important;
+    font-size: 11.5px !important;
+    line-height: 1.5 !important;
+    color: var(--ink-muted) !important;
+    margin: 36px auto 0 !important;
+    max-width: 600px !important;
+}
+.welcome-legal-caption a {
+    color: var(--ink-secondary) !important;
+    text-decoration: underline !important;
+    cursor: pointer !important;
+}
+.welcome-legal-caption a:hover {
+    color: var(--ink-primary) !important;
+}
+
 @media (max-width: 680px) {
     .welcome-hero {
-        margin: clamp(20px, 8vh, 48px) auto 12px !important;
-    }
-    .mato-emblem {
-        width: 52px !important; height: 52px !important;
-        border-radius: 14px !important;
-        margin-bottom: 12px !important;
+        margin: clamp(24px, 10vh, 56px) auto 16px !important;
     }
     .welcome-title {
-        font-size: 22px !important;
+        font-size: 24px !important;
         margin-bottom: 8px !important;
     }
     .welcome-sub {
@@ -1384,7 +1391,7 @@ div[data-baseweb="popover"] li[role="option"][aria-selected="true"] {
     }
     [class*="st-key-welcome_chip_"] button {
         font-size: 12px !important;
-        padding: 6px 10px !important;
+        padding: 6px 8px !important;
         min-height: 34px !important;
     }
 }
@@ -5858,11 +5865,11 @@ def render_analysis_visualizations(muscle_data, posture_data, key_suffix):
 
 # ==================== チャット統合型メイン画面 ====================
 
-# ===== Figma ChatGPT UI Kit 準拠：上部ヘッダー（モデル選択ピル） =====
+# ===== Figma ChatGPT UI Kit 準拠：上部ヘッダー（モデル選択ピル ＆ Get Plus ピル） =====
 _cur_c_top = st.session_state.get("current_selected_char", list(CHARACTERS.keys())[0])
 _cur_inf_top = CHARACTERS.get(_cur_c_top, list(CHARACTERS.values())[0])
 with st.container(key="topbar"):
-    tb_c_left, tb_c_right = st.columns([0.65, 0.35])
+    tb_c_left, tb_c_center, tb_c_right = st.columns([0.42, 0.38, 0.20])
     with tb_c_left:
         with st.popover(f"**射心** ▾ {_cur_inf_top['icon']} {_cur_c_top.split('（')[0]}", use_container_width=False):
             st.caption("指導陣（AIモデル）を選択")
@@ -5873,8 +5880,21 @@ with st.container(key="topbar"):
                     on_click=switch_ai_character, args=(cname,),
                 )
                 st.caption(c_info_item["desc"])
+    with tb_c_center:
+        st.markdown("""
+        <div style="display: flex; justify-content: center; align-items: center; height: 100%;">
+            <span class="figma-get-plus-pill">✦ YUMIQA Pro</span>
+        </div>
+        """, unsafe_allow_html=True)
     with tb_c_right:
-        pass
+        with st.popover("？", use_container_width=False):
+            st.caption("弓道AI「射心」サポート・規約")
+            if st.button("📜 利用規約", key="top_help_terms", use_container_width=True):
+                show_terms_dialog()
+            if st.button("🔒 プライバシーポリシー", key="top_help_privacy", use_container_width=True):
+                show_privacy_dialog()
+            if st.button("📹 動画診断ガイド", key="top_help_guide", use_container_width=True):
+                show_video_diagnosis_guide()
 
 # ユーザーメッセージがまだない場合は射心スタイルのウェルカム画面を表示
 quick_prompt = st.session_state.pop("sidebar_prompt", None)  # サイドバーのピン留め／プロジェクトからの質問
@@ -5883,21 +5903,16 @@ welcome_slot = None
 if not st.session_state.messages and not quick_prompt:
   welcome_slot = st.empty()
   with welcome_slot.container(key="welcome_wrap"):
-    # ===== ウェルカム画面（ChatGPT風ミニマル：エンブレム＋タイトル＋案内文） =====
-    _wel_yumiqa_b64 = get_asset_base64("yumiqa_icon.png")
-    _wel_img_src = f"data:image/png;base64,{_wel_yumiqa_b64}" if _wel_yumiqa_b64 else "/app/static/icon-192.png"
-    st.markdown(f"""
+    # ===== ウェルカム画面（Figma ChatGPT UI Kit node-id=665-2049 完全準拠） =====
+    st.markdown("""
     <div class="welcome-hero">
-        <div class="mato-emblem">
-            <img src="{_wel_img_src}" alt="YUMIQA">
-        </div>
-        <h1 class="welcome-title">今日の射形について、何を相談しますか？</h1>
-        <p class="welcome-sub">射法八節の気になる点や矢所の傾向を教えてください。<br>練習動画や写真からのフォーム確認にも対応しています。</p>
+        <h1 class="welcome-title">What can I help with ?</h1>
+        <p class="welcome-sub">弓道AI「射心」が射法八節・手の内・矢所の悩みに寄り添います。<br>練習動画や写真の解析、稽古の疑問をお気軽にご相談ください。</p>
     </div>
     """, unsafe_allow_html=True)
 
-    # ===== Figma ChatGPT UI Kit 準拠：ピル型クイックプロンプトチップ群 =====
-    chip_c1, chip_c2, chip_c3, chip_c4 = st.columns(4)
+    # ===== Figma ChatGPT UI Kit 準拠：ピル型クイックプロンプトチップ群（5項目） =====
+    chip_c1, chip_c2, chip_c3, chip_c4, chip_c5 = st.columns(5)
     with chip_c1:
         if st.button("💡 早気の改善", key="welcome_chip_1", use_container_width=True):
             st.session_state["sidebar_prompt"] = "早気（会が保てずすぐに離れてしまう）の根本的な原因と、道場で試せる改善ドリルを教えてください。"
@@ -5914,6 +5929,17 @@ if not st.session_state.messages and not quick_prompt:
         if st.button("🧘 伸び合いと呼吸", key="welcome_chip_4", use_container_width=True):
             st.session_state["sidebar_prompt"] = "会における息合い（丹田への沈め方）と、左右均等に伸び合って自然に離れるコツを教えてください。"
             st.rerun()
+    with chip_c5:
+        if st.button("✨ 射形動画の確認", key="welcome_chip_5", use_container_width=True):
+            st.session_state["sidebar_prompt"] = "自分の射形動画や写真から、離れや引き分けの癖を診断してもらいたいのですが、どこに注目すれば良いですか？"
+            st.rerun()
+
+    # ===== Figma ChatGPT UI Kit 準拠：下部リーガル表記 =====
+    st.markdown("""
+    <div class="welcome-legal-caption">
+        射心を利用することで、利用規約に同意し、プライバシーポリシーを読んだものとみなされます。
+    </div>
+    """, unsafe_allow_html=True)
 
 # 過去ログの表示（チャットタイムライン）
 for idx, msg in enumerate(st.session_state.messages):
