@@ -4001,15 +4001,30 @@ def render_login_screen(slot=None):
                                 st.error("ユーザー名またはパスワードが正しくありません。")
 
                 with tab_reg:
+                    with st.expander("📜 利用規約・🔒 プライバシーポリシーを読む（登録前にご確認ください）", expanded=False):
+                        _reg_t1, _reg_t2 = st.tabs(["📜 利用規約", "🔒 プライバシーポリシー"])
+                        with _reg_t1:
+                            with st.container(height=240):
+                                st.markdown(TERMS_OF_SERVICE_MD)
+                        with _reg_t2:
+                            with st.container(height=240):
+                                st.markdown(PRIVACY_POLICY_MD)
                     with st.form("reg_form", clear_on_submit=False, border=False):
                         reg_name = st.text_input("ユーザー名（英数字3文字以上）", placeholder="例: yamada")
                         reg_disp = st.text_input("表示名（任意）", placeholder="例: 山田")
                         reg_pass1 = st.text_input("パスワード（6文字以上）", type="password", placeholder="パスワード")
                         reg_pass2 = st.text_input("パスワード（確認）", type="password", placeholder="もう一度入力")
-                        submitted_reg = st.form_submit_button("アカウントを作成", use_container_width=True, type="secondary")
+                        agree_legal = st.checkbox(
+                            "上の利用規約およびプライバシーポリシーを読み、内容に同意します（必須）",
+                            value=False,
+                            key="reg_agree_legal",
+                        )
+                        submitted_reg = st.form_submit_button("同意してアカウントを作成", use_container_width=True, type="primary")
                     st.markdown("""<script>(function(){function d(){try{var p=window.parent.document;p.querySelectorAll('input').forEach(function(e){var h=e.getAttribute('placeholder')||'';if(h==='例: yamada'){e.setAttribute('autocomplete','username');e.setAttribute('name','username');}if(h==='パスワード'&&e.type==='password'){e.setAttribute('autocomplete','new-password');e.setAttribute('name','new-password');}if(h==='もう一度入力'&&e.type==='password'){e.setAttribute('autocomplete','new-password');}});p.querySelectorAll('form').forEach(function(f){if(!f.getAttribute('method'))f.setAttribute('method','post');f.setAttribute('autocomplete','on');});}catch(e){}}d();setTimeout(d,500);setTimeout(d,1500);})();</script>""", unsafe_allow_html=True)
                     if submitted_reg:
-                        if not reg_name or not reg_pass1:
+                        if not agree_legal:
+                            st.error("新規登録するには、上の「📜 利用規約・🔒 プライバシーポリシーを読む」をご確認のうえ、同意にチェックを入れてください。")
+                        elif not reg_name or not reg_pass1:
                             st.error("ユーザー名とパスワードを入力してください。")
                         elif reg_pass1 != reg_pass2:
                             st.error("パスワードが一致しません。")
