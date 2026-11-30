@@ -3515,6 +3515,95 @@ LOCAL_RESPONSES = {
     }
 }
 
+# ==================== 利用規約・プライバシーポリシー（YUMIQA専用） ====================
+TERMS_OF_SERVICE_MD = """
+**最終改定日：2026年11月30日**
+
+本利用規約（以下「本規約」といいます）は、弓道AI「射心（YUMIQA）」（以下「本サービス」といいます）の利用条件を定めるものです。本サービスを利用（ログイン、新規登録、またはゲスト利用を含みます）することにより、利用者は本規約に同意したものとみなします。
+
+### 第1条（本サービスの内容・位置づけ）
+1. 本サービスは、生成AI（Google Gemini API 等）および学術論文知見を用いて、弓道に関する相談応答、射技・動画・画像の解析、3D姿勢・筋活動バランスの可視化等を提供する稽古支援ツールです。
+2. 本サービスの出力・解析結果は稽古の参考情報であり、**医療行為、リハビリテーション診断、または公式の段級位審査基準を代替するものではありません**。
+3. 弓道は弓具の張力や矢の飛翔を伴う武道です。実際の射技修正、身体の痛み・不調への対処、および道場での安全管理については、**必ず所属道場の先生・師範や医療機関の指導を優先**してください。
+
+### 第2条（アカウント管理および利用制限）
+1. 利用者は、自己の責任においてログインID・パスワードを適切に管理するものとします。
+2. ゲスト利用にはチャット回数制限等の機能制限があります。
+3. 不正アクセスや連続ログイン失敗が検知された場合、セキュリティ保護のため一時的に利用を制限することがあります。
+
+### 第3条（入力データ・アップロード動画／画像の権利と禁止事項）
+1. 利用者が本サービスに入力するテキストやアップロードする動画・画像（以下「ユーザーコンテンツ」といいます）の権利は、利用者または正当な権利者に留保されます。
+2. 利用者は、本サービスの利用にあたり、以下の行為を行ってはなりません。
+   - **他人の顔や姿が写り込んだ動画・画像を、本人の許可なくアップロードする行為（肖像権・プライバシー権の侵害）**
+   - 第三者の著作権、商標権、名誉権その他の権利を侵害する情報の入力・送信
+   - 本人または第三者の機微な個人情報（住所、電話番号、本名以外の識別情報、決済情報等）を不必要に入力する行為
+   - 法令・公序良俗に反する行為、わいせつ・暴力的な画像や動画の送信
+   - 本サービスまたは外部APIに対するリバースエンジニアリング、不正アクセス、過度な負荷をかける行為
+
+### 第4条（AI生成物・解析結果の不確実性と免責）
+1. 生成AIの特性上、回答や解析結果（3D骨格・筋活動スコア・引用情報を含む）には誤差や誤り（ハルシネーション）が含まれる場合があります。運営者はその正確性、完全性、有用性、特定目的への適合性を一切保証しません。
+2. 利用者が本サービスの助言や解析結果に基づいて行った稽古・判断により生じた怪我、弓具の破損、トラブルその他の損害について、運営者は一切の責任を負いません。
+3. 外部API（Google Gemini API）、クラウド基盤（Supabase、Streamlit Cloud）の障害、仕様変更、メンテナンス等によるサービスの中断・遅延・データ消失について、運営者は責任を負いません。
+
+### 第5条（規約の変更）
+運営者は、必要に応じて本規約を変更できるものとします。変更後の規約は本サービス上に表示した時点から効力を生じるものとします。
+"""
+
+PRIVACY_POLICY_MD = """
+**最終改定日：2026年11月30日**
+
+弓道AI「射心（YUMIQA）」（以下「本サービス」といいます）は、利用者のプライバシーを尊重し、個人情報保護法および電気通信事業法（外部送信規律）等の関連法令に配慮して利用者情報を適切に取り扱います。
+
+### 第1条（取得・保存する情報）
+本サービスでは、機能提供のために以下の情報を取り扱います。
+1. **アカウント情報**：ログインID、表示名、ソルト付きPBKDF2-SHA256でハッシュ化されたパスワード（平文パスワードは保存しません）。
+2. **会話・稽古記録**：チャット履歴、射手カルテ（段位・弓力・課題メモ等）、カスタム指示、表示設定（テーマ・文字サイズ）。
+3. **アップロードされた動画・画像**：フォーム解析のために一時的にアップロードされるメディアデータ。
+4. **フィードバック・学習統計ログ**：回答に対する👍／👎評価、改善メモ、質問概要、推定スコア等の統計情報（動画・画像本体やパスワードは含まれません）。
+5. **端末・セッション情報**：ログイン状態維持のためのトークン、ブラウザの Cookie / localStorage、不正アクセス防止のための接続元情報。
+
+### 第2条（利用目的）
+取得した情報は、以下の目的にのみ利用します。
+1. 本サービスの提供、本人認証、自動ログイン維持および会話履歴の複数端末同期のため
+2. AIによる弓道相談応答、動画・画像の射技解析および3D姿勢可視化の実行のため
+3. フィードバック（👍／👎・改善メモ）を活用した回答品質・精度の継続的改善のため
+4. 不正ログイン（総当たり攻撃等）の防止およびセキュリティ維持のため
+
+### 第3条（動画・画像データの取り扱いと自動削除）
+アップロードされた動画・画像は、AI解析のために一時処理された後、**解析完了後ただちにサーバー上の一時ファイルおよび Google Gemini Files API 上から自動削除**されます。利用者の動画・画像が本サービスのデータベースに永続保存されたり、他の利用者に公開されたりすることはありません。
+
+### 第4条（外部サービスへの送信・委託（外部送信規律に関する公表））
+本サービスは機能提供のため、以下の外部事業者のサービス・APIを利用しています。
+1. **Google LLC（Google Gemini API / Google Search Grounding）**
+   - 送信情報：入力テキスト、射手カルテの要約、解析対象の動画・画像
+   - 利用目的：AI回答生成、射技解析、学術論文等のWeb検索による裏取り調査
+   - ※ API利用におけるデータの取り扱いは Google の API 利用規約・プライバシーポリシーに準拠します。
+2. **Supabase, Inc.（クラウドデータベース）**
+   - 送信情報：アカウント認証情報（ハッシュ化済み）、会話履歴、射手カルテ、設定、フィードバック学習ログ
+   - 利用目的：クラウド永続化および複数端末間でのデータ同期
+3. **Snowflake Inc.（Streamlit Community Cloud）**
+   - 送信情報：アクセスリクエスト・セッション通信情報
+   - 利用目的：Webアプリケーションのホスティングおよび配信
+4. **Google LLC（Google Fonts）**
+   - 送信情報：Webフォント読み込み時の一般的なブラウザ接続情報
+   - 利用目的：画面フォントの表示
+
+### 第5条（安全管理措置とデータの削除）
+1. 通信には HTTPS（SSL/TLS）暗号化を使用し、パスワードは復元不可能な形式でハッシュ化保存しています。
+2. 利用者は、アプリ内の機能からいつでも会話履歴や射手カルテを削除できます。
+
+### 第6条（個人情報の入力に関するご注意）
+AIへの相談文や動画・画像には、氏名・住所・連絡先などの**不要な個人情報や、許可のない第三者の姿を含めないよう**ご注意ください。
+"""
+
+@st.dialog("📜 利用規約", width="large")
+def show_terms_dialog():
+    st.markdown(TERMS_OF_SERVICE_MD)
+
+@st.dialog("🔒 プライバシーポリシー", width="large")
+def show_privacy_dialog():
+    st.markdown(PRIVACY_POLICY_MD)
+
 # ==================== ログイン画面・新規登録画面 ====================
 GUEST_CHAT_LIMIT = 3  # ゲストが送れるチャット回数（ファイル添付は不可）
 GUEST_USAGE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "guest_usage.json")
@@ -3939,7 +4028,20 @@ def render_login_screen(slot=None):
             _complete_login(f"guest_{secrets.token_hex(4)}", guest=True)
 
         st.markdown("""
-        <div style="text-align: center; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-hairline);">
+        <div style="text-align: center; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-hairline); font-size: 11.5px; color: var(--ink-muted);">
+            ログイン・新規登録・ゲスト利用により、本サービスの利用規約およびプライバシーポリシーに同意したものとみなします。
+        </div>
+        """, unsafe_allow_html=True)
+        _lg_c1, _lg_c2 = st.columns(2)
+        with _lg_c1:
+            if st.button("📜 利用規約", key="login_show_terms", use_container_width=True):
+                show_terms_dialog()
+        with _lg_c2:
+            if st.button("🔒 プライバシーポリシー", key="login_show_privacy", use_container_width=True):
+                show_privacy_dialog()
+
+        st.markdown("""
+        <div style="text-align: center; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-hairline);">
             <a href="/app/static/YUMIQA.apk" download="YUMIQA.apk" style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--link); text-decoration: none; padding: 8px 16px; border-radius: 999px; background: var(--surface-1); border: 1px solid var(--border-subtle);">
                 📲 Android専用アプリ（APK）をダウンロード
             </a>
@@ -4424,6 +4526,15 @@ with st.sidebar:
                       help="最近の相談テーマをAIに伝えて、これまでの流れを踏まえた回答にします")
             st.radio("回答の長さ", ANSWER_STYLES, key="sb_set_style", on_change=_on_user_setting_change, horizontal=True)
             st.caption("これらの設定と、AIが覚えた内容は、あなたのアカウントだけに保存されます。")
+            st.divider()
+            st.markdown("**規約・ポリシー**")
+            _sb_legal_c1, _sb_legal_c2 = st.columns(2)
+            with _sb_legal_c1:
+                if st.button("📜 利用規約", key="sb_show_terms", use_container_width=True):
+                    show_terms_dialog()
+            with _sb_legal_c2:
+                if st.button("🔒 プライバシー", key="sb_show_privacy", use_container_width=True):
+                    show_privacy_dialog()
 
         with tab_memory:
             st.markdown("**射手カルテ**")
