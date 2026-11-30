@@ -434,85 +434,85 @@ def get_mato_svg(size: int = 28, center_color: str = "#B83B2A") -> str:
 # ==================== 表示テーマ（自動／ライト／ダーク） ====================
 THEME_CHOICES = ["自動", "ライト", "ダーク"]
 _THEME_LIGHT_VARS = (
-    "--canvas: #FAF9F6; "
-    "--canvas-subtle: #F3F1EC; "
-    "--surface-1: #F3F1EC; "
+    "--canvas: #FFFFFF; "
+    "--canvas-subtle: #F9F9F9; "
+    "--surface-1: #F9F9F9; "
     "--surface-2: #FFFFFF; "
-    "--surface-3: #EAE7DF; "
-    "--surface-glass: rgba(250, 249, 246, 0.88); "
+    "--surface-3: #EFEFEF; "
+    "--surface-glass: rgba(255, 255, 255, 0.90); "
     "--composer: #FFFFFF; "
-    "--user-bubble: #F3F1EC; "
-    "--border-hairline: rgba(28, 27, 24, 0.08); "
-    "--border-subtle: rgba(28, 27, 24, 0.12); "
-    "--border-strong: rgba(28, 27, 24, 0.28); "
-    "--primary-indigo: #1B365D; "
-    "--primary-container: #E2E8F4; "
-    "--on-primary-container: #11233E; "
-    "--accent-red: #B83B2A; "
-    "--accent-red-soft: rgba(184, 59, 42, 0.10); "
-    "--shu: #1B365D; "
-    "--shu-light: #244778; "
-    "--shu-soft: rgba(27, 54, 93, 0.10); "
+    "--user-bubble: #F4F4F4; "
+    "--border-hairline: rgba(0, 0, 0, 0.07); "
+    "--border-subtle: rgba(0, 0, 0, 0.11); "
+    "--border-strong: rgba(0, 0, 0, 0.24); "
+    "--primary-indigo: #0D0D0D; "
+    "--primary-container: #F3F0FF; "
+    "--on-primary-container: #5B21B6; "
+    "--accent-red: #DC2626; "
+    "--accent-red-soft: rgba(220, 38, 38, 0.08); "
+    "--shu: #0D0D0D; "
+    "--shu-light: #2A2A2A; "
+    "--shu-soft: rgba(13, 13, 13, 0.07); "
     "--on-accent: #FFFFFF; "
-    "--link: #1B365D; "
-    "--ink-primary: #1C1B18; "
-    "--ink-secondary: #57534E; "
-    "--ink-muted: #78716C; "
-    "--ink-dim: #A8A29E; "
-    "--shadow-sm: 0 1px 2px rgba(28, 27, 24, 0.04), 0 1px 4px rgba(28, 27, 24, 0.03); "
-    "--shadow-md: 0 4px 16px -2px rgba(28, 27, 24, 0.08), 0 2px 6px -1px rgba(28, 27, 24, 0.04); "
-    "--shadow-lg: 0 16px 36px -6px rgba(28, 27, 24, 0.12), 0 6px 14px -4px rgba(28, 27, 24, 0.06); "
-    "--shadow-float: 0 4px 20px -2px rgba(28, 27, 24, 0.08), 0 1px 4px rgba(28, 27, 24, 0.04); "
+    "--link: #2563EB; "
+    "--ink-primary: #0D0D0D; "
+    "--ink-secondary: #5D5D5D; "
+    "--ink-muted: #8F8F8F; "
+    "--ink-dim: #B4B4B4; "
+    "--shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04); "
+    "--shadow-md: 0 4px 16px -2px rgba(0, 0, 0, 0.06), 0 1px 4px rgba(0, 0, 0, 0.03); "
+    "--shadow-lg: 0 16px 40px -8px rgba(0, 0, 0, 0.10), 0 4px 12px -2px rgba(0, 0, 0, 0.04); "
+    "--shadow-float: 0 2px 14px rgba(0, 0, 0, 0.05), 0 0 1px rgba(0, 0, 0, 0.08); "
     "--space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px; "
     "--radius-full: 9999px; "
-    "--radius-xl: 20px; "
-    "--radius-lg: 14px; "
-    "--radius-md: 10px; "
+    "--radius-xl: 24px; "
+    "--radius-lg: 16px; "
+    "--radius-md: 12px; "
     "--radius-sm: 8px; "
     "--ease: cubic-bezier(0.2, 0, 0, 1); "
-    "--font-serif: 'Crimson Pro', 'Noto Serif JP', 'Yu Mincho', serif; "
-    "--font-sans: 'Commissioner', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif; "
+    "--font-serif: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; "
+    "--font-sans: 'Commissioner', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; "
     "--font-mono: 'Source Code Pro', 'JetBrains Mono', monospace;"
 )
 _THEME_DARK_VARS = (
-    "--canvas: #141413; "
-    "--canvas-subtle: #1C1B1A; "
-    "--surface-1: #1C1B1A; "
-    "--surface-2: #242321; "
-    "--surface-3: #2E2C29; "
-    "--surface-glass: rgba(20, 20, 19, 0.88); "
-    "--composer: #242321; "
-    "--user-bubble: #201F1D; "
+    "--canvas: #212121; "
+    "--canvas-subtle: #171717; "
+    "--surface-1: #171717; "
+    "--surface-2: #2A2A2A; "
+    "--surface-3: #343434; "
+    "--surface-glass: rgba(33, 33, 33, 0.90); "
+    "--composer: #2F2F2F; "
+    "--user-bubble: #2F2F2F; "
     "--border-hairline: rgba(255, 255, 255, 0.08); "
     "--border-subtle: rgba(255, 255, 255, 0.12); "
-    "--border-strong: rgba(255, 255, 255, 0.28); "
-    "--primary-indigo: #A8C7FA; "
-    "--primary-container: #1E3A5F; "
-    "--on-primary-container: #D6E3FF; "
-    "--accent-red: #E0533C; "
-    "--accent-red-soft: rgba(224, 83, 60, 0.16); "
-    "--shu: #A8C7FA; "
-    "--shu-light: #D6E3FF; "
-    "--shu-soft: rgba(168, 199, 250, 0.14); "
-    "--on-accent: #0B2545; "
-    "--link: #A8C7FA; "
-    "--ink-primary: #F2F0EC; "
-    "--ink-secondary: #B8B4AC; "
-    "--ink-muted: #8C8880; "
-    "--ink-dim: #605D57; "
-    "--shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35); "
-    "--shadow-md: 0 8px 24px -6px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3); "
-    "--shadow-lg: 0 20px 48px -10px rgba(0, 0, 0, 0.72), 0 8px 18px -4px rgba(0, 0, 0, 0.45); "
-    "--shadow-float: 0 6px 22px -2px rgba(0, 0, 0, 0.45); "
+    "--border-strong: rgba(255, 255, 255, 0.26); "
+    "--primary-indigo: #ECECEC; "
+    "--primary-container: #2E2842; "
+    "--on-primary-container: #DDD6FE; "
+    "--accent-red: #F87171; "
+    "--accent-red-soft: rgba(248, 113, 113, 0.14); "
+    "--shu: #FFFFFF; "
+    "--shu-light: #E5E5E5; "
+    "--shu-soft: rgba(255, 255, 255, 0.12); "
+    "--on-accent: #0D0D0D; "
+    "--link: #93C5FD; "
+    "--ink-primary: #ECECEC; "
+    "--ink-secondary: #B4B4B4; "
+    "--ink-muted: #8E8E8E; "
+    "--ink-dim: #666666; "
+    "--shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.28); "
+    "--shadow-md: 0 8px 24px -6px rgba(0, 0, 0, 0.45); "
+    "--shadow-lg: 0 20px 48px -10px rgba(0, 0, 0, 0.65); "
+    "--shadow-float: 0 4px 18px rgba(0, 0, 0, 0.28); "
     "--space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px; "
     "--radius-full: 9999px; "
-    "--radius-xl: 20px; "
-    "--radius-lg: 14px; "
-    "--radius-md: 10px; "
+    "--radius-xl: 24px; "
+    "--radius-lg: 16px; "
+    "--radius-md: 12px; "
     "--radius-sm: 8px; "
     "--ease: cubic-bezier(0.2, 0, 0, 1); "
-    "--font-serif: 'Crimson Pro', 'Noto Serif JP', 'Yu Mincho', serif; "
-    "--font-sans: 'Commissioner', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif; "
+    "--font-serif: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; "
+    "--font-sans: 'Commissioner', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; "
     "--font-mono: 'Source Code Pro', 'JetBrains Mono', monospace;"
 )
 
@@ -581,77 +581,77 @@ st.markdown("""
 :root {
     color-scheme: light dark;
 
-    --canvas: #FAF9F6;
-    --canvas-subtle: #F3F1EC;
-    --surface-1: #F3F1EC;
+    --canvas: #FFFFFF;
+    --canvas-subtle: #F9F9F9;
+    --surface-1: #F9F9F9;
     --surface-2: #FFFFFF;
-    --surface-3: #EAE7DF;
-    --surface-glass: rgba(250, 249, 246, 0.88);
+    --surface-3: #EFEFEF;
+    --surface-glass: rgba(255, 255, 255, 0.90);
     --composer: #FFFFFF;
-    --user-bubble: #F3F1EC;
-    --border-hairline: rgba(28, 27, 24, 0.08);
-    --border-subtle: rgba(28, 27, 24, 0.12);
-    --border-strong: rgba(28, 27, 24, 0.28);
-    --primary-indigo: #1B365D;
-    --primary-container: #E2E8F4;
-    --on-primary-container: #11233E;
-    --accent-red: #B83B2A;
-    --accent-red-soft: rgba(184, 59, 42, 0.10);
-    --shu: #1B365D;
-    --shu-light: #244778;
-    --shu-soft: rgba(27, 54, 93, 0.10);
+    --user-bubble: #F4F4F4;
+    --border-hairline: rgba(0, 0, 0, 0.07);
+    --border-subtle: rgba(0, 0, 0, 0.11);
+    --border-strong: rgba(0, 0, 0, 0.24);
+    --primary-indigo: #0D0D0D;
+    --primary-container: #F3F0FF;
+    --on-primary-container: #5B21B6;
+    --accent-red: #DC2626;
+    --accent-red-soft: rgba(220, 38, 38, 0.08);
+    --shu: #0D0D0D;
+    --shu-light: #2A2A2A;
+    --shu-soft: rgba(13, 13, 13, 0.07);
     --on-accent: #FFFFFF;
-    --link: #1B365D;
-    --ink-primary: #1C1B18;
-    --ink-secondary: #57534E;
-    --ink-muted: #78716C;
-    --ink-dim: #A8A29E;
-    --shadow-sm: 0 1px 2px rgba(28, 27, 24, 0.04), 0 1px 4px rgba(28, 27, 24, 0.03);
-    --shadow-md: 0 4px 16px -2px rgba(28, 27, 24, 0.08), 0 2px 6px -1px rgba(28, 27, 24, 0.04);
-    --shadow-lg: 0 16px 36px -6px rgba(28, 27, 24, 0.12), 0 6px 14px -4px rgba(28, 27, 24, 0.06);
-    --shadow-float: 0 4px 20px -2px rgba(28, 27, 24, 0.08), 0 1px 4px rgba(28, 27, 24, 0.04);
+    --link: #2563EB;
+    --ink-primary: #0D0D0D;
+    --ink-secondary: #5D5D5D;
+    --ink-muted: #8F8F8F;
+    --ink-dim: #B4B4B4;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+    --shadow-md: 0 4px 16px -2px rgba(0, 0, 0, 0.06), 0 1px 4px rgba(0, 0, 0, 0.03);
+    --shadow-lg: 0 16px 40px -8px rgba(0, 0, 0, 0.10), 0 4px 12px -2px rgba(0, 0, 0, 0.04);
+    --shadow-float: 0 2px 14px rgba(0, 0, 0, 0.05), 0 0 1px rgba(0, 0, 0, 0.08);
     --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px;
     --radius-full: 9999px;
-    --radius-xl: 20px;
-    --radius-lg: 14px;
-    --radius-md: 10px;
+    --radius-xl: 24px;
+    --radius-lg: 16px;
+    --radius-md: 12px;
     --radius-sm: 8px;
     --ease: cubic-bezier(0.2, 0, 0, 1);
-    --font-serif: 'Crimson Pro', 'Noto Serif JP', 'Yu Mincho', serif;
-    --font-sans: 'Commissioner', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-serif: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-sans: 'Commissioner', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     --font-mono: 'Source Code Pro', 'JetBrains Mono', monospace;
 }
 @media (prefers-color-scheme: dark) {
     :root {
-        --canvas: #141413;
-        --canvas-subtle: #1C1B1A;
-        --surface-1: #1C1B1A;
-        --surface-2: #242321;
-        --surface-3: #2E2C29;
-        --surface-glass: rgba(20, 20, 19, 0.88);
-        --composer: #242321;
-        --user-bubble: #201F1D;
+        --canvas: #212121;
+        --canvas-subtle: #171717;
+        --surface-1: #171717;
+        --surface-2: #2A2A2A;
+        --surface-3: #343434;
+        --surface-glass: rgba(33, 33, 33, 0.90);
+        --composer: #2F2F2F;
+        --user-bubble: #2F2F2F;
         --border-hairline: rgba(255, 255, 255, 0.08);
         --border-subtle: rgba(255, 255, 255, 0.12);
-        --border-strong: rgba(255, 255, 255, 0.28);
-        --primary-indigo: #A8C7FA;
-        --primary-container: #1E3A5F;
-        --on-primary-container: #D6E3FF;
-        --accent-red: #E0533C;
-        --accent-red-soft: rgba(224, 83, 60, 0.16);
-        --shu: #A8C7FA;
-        --shu-light: #D6E3FF;
-        --shu-soft: rgba(168, 199, 250, 0.14);
-        --on-accent: #0B2545;
-        --link: #A8C7FA;
-        --ink-primary: #F2F0EC;
-        --ink-secondary: #B8B4AC;
-        --ink-muted: #8C8880;
-        --ink-dim: #605D57;
-        --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
-        --shadow-md: 0 8px 24px -6px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
-        --shadow-lg: 0 20px 48px -10px rgba(0, 0, 0, 0.72), 0 8px 18px -4px rgba(0, 0, 0, 0.45);
-        --shadow-float: 0 6px 22px -2px rgba(0, 0, 0, 0.45);
+        --border-strong: rgba(255, 255, 255, 0.26);
+        --primary-indigo: #ECECEC;
+        --primary-container: #2E2842;
+        --on-primary-container: #DDD6FE;
+        --accent-red: #F87171;
+        --accent-red-soft: rgba(248, 113, 113, 0.14);
+        --shu: #FFFFFF;
+        --shu-light: #E5E5E5;
+        --shu-soft: rgba(255, 255, 255, 0.12);
+        --on-accent: #0D0D0D;
+        --link: #93C5FD;
+        --ink-primary: #ECECEC;
+        --ink-secondary: #B4B4B4;
+        --ink-muted: #8E8E8E;
+        --ink-dim: #666666;
+        --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.28);
+        --shadow-md: 0 8px 24px -6px rgba(0, 0, 0, 0.45);
+        --shadow-lg: 0 20px 48px -10px rgba(0, 0, 0, 0.65);
+        --shadow-float: 0 4px 18px rgba(0, 0, 0, 0.28);
     }
 }
 
@@ -1000,9 +1000,9 @@ section[data-testid="stSidebar"] [data-testid="stPopover"] > button:hover {
 }
 section[data-testid="stSidebar"] [class*="st-key-sess_active_"] button {
     color: var(--ink-primary) !important;
-    background: var(--surface-2) !important;
-    border: 1px solid var(--border-hairline) !important;
-    box-shadow: var(--shadow-sm) !important;
+    background: var(--surface-3) !important;
+    border: 0 !important;
+    box-shadow: none !important;
     font-weight: 600 !important;
 }
 /* 新しい相談：モックアップ準拠のカードボタンスタイル＋⌘Kバッジ */
@@ -1364,13 +1364,13 @@ div[data-testid="stChatMessage"] {
 
 /* あなた：右寄せのやわらかい吹き出し（ChatGPT / Claude 公式準拠） */
 div[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
-    max-width: 78% !important; width: fit-content !important;
+    max-width: 76% !important; width: fit-content !important;
     margin-left: auto !important; margin-right: 0 !important;
-    background: var(--user-bubble, #F3F1EC) !important;
-    border: 1px solid var(--border-hairline) !important;
-    border-radius: 20px 20px 6px 20px !important;
-    padding: 12px 18px !important;
-    box-shadow: var(--shadow-sm) !important;
+    background: var(--user-bubble, #F4F4F4) !important;
+    border: 0 !important;
+    border-radius: 22px !important;
+    padding: 10px 18px !important;
+    box-shadow: none !important;
 }
 div[data-testid="stChatMessage"] [data-testid="stChatMessageAvatarUser"] { display: none !important; }
 div[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) p,
@@ -1566,19 +1566,20 @@ div[data-testid="stChatInput"] button:hover {
     color: var(--ink-primary) !important;
 }
 
-/* 送信ボタン：完全な円形、プライマリインディゴ（#1B365D）、ホバースケール */
+/* 送信ボタン：Figma UI Kit 準拠の完全円形（ライト＝黒、ダーク＝白） */
 div[data-testid="stChatInputSubmitButton"] button, div[data-testid="stChatInput"] button[data-testid="stChatInputSubmitButton"] {
-    background: var(--primary-indigo, #1B365D) !important;
-    color: #ffffff !important;
+    background: var(--shu) !important;
+    color: var(--on-accent) !important;
     border-radius: 50% !important;
-    width: 32px !important; height: 32px !important; min-width: 32px !important; min-height: 32px !important;
-    box-shadow: 0 2px 6px rgba(27, 54, 93, 0.25) !important;
-    transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.18s ease, opacity 0.18s ease !important;
+    width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important;
+    box-shadow: none !important;
+    transition: transform 0.16s var(--ease), opacity 0.16s var(--ease) !important;
 }
 div[data-testid="stChatInputSubmitButton"] button:hover, div[data-testid="stChatInput"] button[data-testid="stChatInputSubmitButton"]:hover {
-    background: #142847 !important;
-    color: #ffffff !important;
-    transform: scale(1.06) !important;
+    background: var(--shu) !important;
+    color: var(--on-accent) !important;
+    opacity: 0.85 !important;
+    transform: scale(1.05) !important;
 }
 div[data-testid="stChatInputSubmitButton"] button:active, div[data-testid="stChatInput"] button[data-testid="stChatInputSubmitButton"]:active {
     transform: scale(0.94) !important;
@@ -1638,23 +1639,23 @@ div[data-testid="stBottom"] .st-key-input_char_pill_row [data-testid="stPopover"
     color: var(--ink-primary) !important;
 }
 
-/* ---------- ボタン・フォーム（Figma Component Tokens：統一された高さ・角丸・状態遷移） ---------- */
+/* ---------- ボタン・フォーム（Figma ChatGPT UI Kit 準拠：ピル型・クリーンモノクロ） ---------- */
 .stButton > button, .stDownloadButton > button, button[kind="secondary"] {
     background: var(--surface-2) !important;
     color: var(--ink-primary) !important;
     border: 1px solid var(--border-subtle) !important;
-    border-radius: var(--radius-md) !important;
-    box-shadow: var(--shadow-sm) !important;
-    font-weight: 500 !important; font-size: 13.5px !important; letter-spacing: 0.01em !important;
-    min-height: 40px !important; padding: 8px 16px !important;
-    transition: background 0.16s var(--ease), border-color 0.16s var(--ease), box-shadow 0.16s var(--ease), transform 0.12s var(--ease) !important;
+    border-radius: var(--radius-full) !important;
+    box-shadow: none !important;
+    font-weight: 500 !important; font-size: 13.5px !important; letter-spacing: 0 !important;
+    min-height: 38px !important; padding: 7px 18px !important;
+    transition: background 0.16s var(--ease), border-color 0.16s var(--ease), transform 0.12s var(--ease) !important;
 }
 .stButton > button:hover, .stDownloadButton > button:hover {
-    background: var(--surface-1) !important; border-color: var(--border-strong) !important;
-    box-shadow: var(--shadow-md) !important;
-    color: var(--ink-primary) !important; transform: translateY(-0.5px) !important;
+    background: var(--surface-3) !important; border-color: var(--border-strong) !important;
+    box-shadow: none !important;
+    color: var(--ink-primary) !important; transform: none !important;
 }
-.stButton > button:active { transform: scale(0.985) translateY(0) !important; box-shadow: none !important; }
+.stButton > button:active { transform: scale(0.985) !important; }
 button[kind="primary"], .stFormSubmitButton > button,
 button[kind="primary"]:hover, .stFormSubmitButton > button:hover,
 button[kind="primary"]:focus, .stFormSubmitButton > button:focus,
@@ -1666,19 +1667,19 @@ button[kind="primary"][disabled], .stFormSubmitButton > button[disabled] {
     background-color: var(--shu) !important;
     color: var(--on-accent) !important;
     border: 0 !important;
-    border-radius: var(--radius-md) !important;
+    border-radius: var(--radius-full) !important;
     min-height: 40px !important;
     font-weight: 600 !important;
     font-size: 14px !important;
-    letter-spacing: 0.01em !important;
-    box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+    letter-spacing: 0 !important;
+    box-shadow: none !important;
     outline: none !important;
-    transition: opacity 0.16s var(--ease), box-shadow 0.16s var(--ease), transform 0.12s var(--ease) !important;
+    transition: opacity 0.16s var(--ease), transform 0.12s var(--ease) !important;
 }
 button[kind="primary"]:hover, .stFormSubmitButton > button:hover {
-    opacity: 0.92 !important;
-    box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
-    transform: translateY(-0.5px) !important;
+    opacity: 0.88 !important;
+    box-shadow: none !important;
+    transform: none !important;
 }
 button[kind="primary"]:active, .stFormSubmitButton > button:active {
     opacity: 0.85 !important;
