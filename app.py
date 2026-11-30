@@ -1301,20 +1301,20 @@ div[data-baseweb="popover"] li[role="option"][aria-selected="true"] {
     color: var(--ink-primary) !important;
 }
 
-/* ---------- ウェルカム（ChatGPT風 ミニマル・センター） ---------- */
+/* ---------- ウェルカム（ChatGPT UI Kit風 ミニマル・センター） ---------- */
 .mato-emblem {
-    width: 68px; height: 68px; border-radius: 18px;
+    width: 64px; height: 64px; border-radius: 18px;
     overflow: hidden;
-    margin: 0 auto var(--space-6);
+    margin: 0 auto var(--space-4);
     border: 1px solid var(--border-hairline);
-    box-shadow: var(--shadow-md), 0 0 0 4px var(--shu-soft);
+    box-shadow: var(--shadow-sm);
 }
 .mato-emblem img {
     width: 100%; height: 100%; object-fit: cover;
 }
 .welcome-hero {
     text-align: center;
-    margin: clamp(40px, 14vh, 140px) auto 0;
+    margin: clamp(32px, 12vh, 100px) auto 20px;
     max-width: 680px;
     padding: 0 16px;
     display: flex;
@@ -1323,33 +1323,69 @@ div[data-baseweb="popover"] li[role="option"][aria-selected="true"] {
     justify-content: center;
 }
 .welcome-title {
-    font-family: var(--font-serif), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-    font-size: clamp(22px, 3.4vw, 32px) !important;
-    font-weight: 600 !important; line-height: 1.4 !important;
-    letter-spacing: -0.3px !important; color: var(--ink-primary) !important;
-    margin: 0 0 14px !important;
+    font-family: var(--font-sans) !important;
+    font-size: clamp(24px, 3.6vw, 32px) !important;
+    font-weight: 600 !important; line-height: 1.35 !important;
+    letter-spacing: -0.02em !important; color: var(--ink-primary) !important;
+    margin: 0 0 10px !important;
 }
 .welcome-sub {
-    font-size: 14.5px !important; line-height: 1.75 !important;
-    color: var(--ink-secondary) !important;
-    max-width: 520px; margin: 0 auto !important;
+    font-size: 14px !important; line-height: 1.7 !important;
+    color: var(--ink-muted) !important;
+    max-width: 500px; margin: 0 auto !important;
 }
+
+/* Figma ChatGPT UI Kit: ピル型プロンプト提案チップ群 */
+.welcome-chips-container {
+    max-width: 720px;
+    margin: 18px auto 0;
+    padding: 0 8px;
+}
+[class*="st-key-welcome_chip_"] button {
+    background: var(--surface-2) !important;
+    color: var(--ink-secondary) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-full) !important;
+    padding: 8px 14px !important;
+    min-height: 38px !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    box-shadow: var(--shadow-sm) !important;
+    white-space: nowrap !important;
+    transition: all 0.16s var(--ease) !important;
+}
+[class*="st-key-welcome_chip_"] button:hover {
+    background: var(--surface-3) !important;
+    border-color: var(--border-strong) !important;
+    color: var(--ink-primary) !important;
+    transform: translateY(-1px) !important;
+    box-shadow: var(--shadow-md) !important;
+}
+[class*="st-key-welcome_chip_"] button:active {
+    transform: scale(0.98) !important;
+}
+
 @media (max-width: 680px) {
     .welcome-hero {
-        margin: clamp(24px, 10vh, 60px) auto 0 !important;
+        margin: clamp(20px, 8vh, 48px) auto 12px !important;
     }
     .mato-emblem {
-        width: 56px !important; height: 56px !important;
-        border-radius: 16px !important;
-        margin-bottom: 16px !important;
+        width: 52px !important; height: 52px !important;
+        border-radius: 14px !important;
+        margin-bottom: 12px !important;
     }
     .welcome-title {
-        font-size: 21px !important;
-        margin-bottom: 10px !important;
+        font-size: 22px !important;
+        margin-bottom: 8px !important;
     }
     .welcome-sub {
-        font-size: 13.5px !important;
-        line-height: 1.65 !important;
+        font-size: 13px !important;
+        line-height: 1.6 !important;
+    }
+    [class*="st-key-welcome_chip_"] button {
+        font-size: 12px !important;
+        padding: 6px 10px !important;
+        min-height: 34px !important;
     }
 }
 
@@ -5822,6 +5858,24 @@ def render_analysis_visualizations(muscle_data, posture_data, key_suffix):
 
 # ==================== チャット統合型メイン画面 ====================
 
+# ===== Figma ChatGPT UI Kit 準拠：上部ヘッダー（モデル選択ピル） =====
+_cur_c_top = st.session_state.get("current_selected_char", list(CHARACTERS.keys())[0])
+_cur_inf_top = CHARACTERS.get(_cur_c_top, list(CHARACTERS.values())[0])
+with st.container(key="topbar"):
+    tb_c_left, tb_c_right = st.columns([0.65, 0.35])
+    with tb_c_left:
+        with st.popover(f"**射心** ▾ {_cur_inf_top['icon']} {_cur_c_top.split('（')[0]}", use_container_width=False):
+            st.caption("指導陣（AIモデル）を選択")
+            for cname, c_info_item in CHARACTERS.items():
+                st.button(
+                    f"{'✓ ' if cname == _cur_c_top else '　 '}{c_info_item['icon']} {cname}",
+                    key=f"top_sel_{cname}", use_container_width=True,
+                    on_click=switch_ai_character, args=(cname,),
+                )
+                st.caption(c_info_item["desc"])
+    with tb_c_right:
+        pass
+
 # ユーザーメッセージがまだない場合は射心スタイルのウェルカム画面を表示
 quick_prompt = st.session_state.pop("sidebar_prompt", None)  # サイドバーのピン留め／プロジェクトからの質問
 
@@ -5841,6 +5895,25 @@ if not st.session_state.messages and not quick_prompt:
         <p class="welcome-sub">射法八節の気になる点や矢所の傾向を教えてください。<br>練習動画や写真からのフォーム確認にも対応しています。</p>
     </div>
     """, unsafe_allow_html=True)
+
+    # ===== Figma ChatGPT UI Kit 準拠：ピル型クイックプロンプトチップ群 =====
+    chip_c1, chip_c2, chip_c3, chip_c4 = st.columns(4)
+    with chip_c1:
+        if st.button("💡 早気の改善", key="welcome_chip_1", use_container_width=True):
+            st.session_state["sidebar_prompt"] = "早気（会が保てずすぐに離れてしまう）の根本的な原因と、道場で試せる改善ドリルを教えてください。"
+            st.rerun()
+    with chip_c2:
+        if st.button("🏹 手の内・角見", key="welcome_chip_2", use_container_width=True):
+            st.session_state["sidebar_prompt"] = "手の内（左手）の卵を包む柔らかさと、角見の的への正しい押し込み方について教えてください。"
+            st.rerun()
+    with chip_c3:
+        if st.button("📐 三重十文字", key="welcome_chip_3", use_container_width=True):
+            st.session_state["sidebar_prompt"] = "三重十文字（足底・腰・肩）と五重十文字のアライメントの整え方とチェックポイントを解説してください。"
+            st.rerun()
+    with chip_c4:
+        if st.button("🧘 伸び合いと呼吸", key="welcome_chip_4", use_container_width=True):
+            st.session_state["sidebar_prompt"] = "会における息合い（丹田への沈め方）と、左右均等に伸び合って自然に離れるコツを教えてください。"
+            st.rerun()
 
 # 過去ログの表示（チャットタイムライン）
 for idx, msg in enumerate(st.session_state.messages):
