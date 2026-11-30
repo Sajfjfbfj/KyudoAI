@@ -876,7 +876,7 @@ div[data-testid="stMarkdownContainer"] td {
 }
 [data-testid="stCaptionContainer"], .stCaption, small { color: var(--ink-muted) !important; }
 
-/* ---------- サイドバー ---------- */
+/* ---------- サイドバー（Figma Auto Layout & Navigation List） ---------- */
 section[data-testid="stSidebar"] {
     background: var(--surface-1) !important;
     border-right: 1px solid var(--border-hairline) !important;
@@ -909,12 +909,13 @@ section[data-testid="stSidebar"] strong { color: var(--ink-primary) !important; 
     margin-top: 3px; display: block;
 }
 .sb-section-label {
-    color: var(--ink-secondary) !important;
-    font-size: 11.5px !important;
+    color: var(--ink-muted) !important;
+    font-size: 11px !important;
     font-weight: 600 !important;
-    letter-spacing: 0.05em !important;
+    letter-spacing: 0.06em !important;
+    text-transform: uppercase !important;
     line-height: 1.4 !important;
-    padding: 12px 10px 6px !important;
+    padding: var(--space-4) 10px 6px !important;
     margin: 2px 0 0 !important;
     display: block !important;
     position: relative !important;
@@ -979,7 +980,7 @@ section[data-testid="stSidebar"] [data-testid="stPopover"] > button {
     background: transparent !important;
     color: var(--ink-secondary) !important;
     border: 0 !important;
-    border-radius: var(--radius-sm) !important;
+    border-radius: var(--radius-md) !important;
     box-shadow: none !important;
     min-height: 36px !important;
     padding: 6px 10px !important;
@@ -987,46 +988,47 @@ section[data-testid="stSidebar"] [data-testid="stPopover"] > button {
     justify-content: flex-start !important;
     font-weight: 500 !important;
     font-size: 13.5px !important;
-    letter-spacing: 0.005em !important;
-    transition: color 0.16s var(--ease), background 0.16s var(--ease) !important;
+    letter-spacing: 0 !important;
+    transition: color 0.18s var(--ease), background 0.18s var(--ease) !important;
 }
 section[data-testid="stSidebar"] .stButton > button:hover,
 section[data-testid="stSidebar"] [data-testid="stPopover"] > button:hover {
     color: var(--ink-primary) !important;
     background: var(--surface-3) !important;
+    box-shadow: none !important;
     transform: none !important;
 }
 section[data-testid="stSidebar"] [class*="st-key-sess_active_"] button {
     color: var(--ink-primary) !important;
     background: var(--surface-2) !important;
-    box-shadow: var(--shadow-sm), inset 2.5px 0 0 var(--shu) !important;
+    border: 1px solid var(--border-hairline) !important;
+    box-shadow: var(--shadow-sm) !important;
     font-weight: 600 !important;
 }
-/* 新しい相談：Figma Component Tokens 準拠カードボタン＋⌘Kバッジ */
+/* 新しい相談：モックアップ準拠のカードボタンスタイル＋⌘Kバッジ */
 section[data-testid="stSidebar"] .st-key-sidebar_new_chat_btn button {
     color: var(--ink-primary) !important;
     background: var(--surface-2) !important;
     border: 1px solid var(--border-subtle) !important;
     border-radius: var(--radius-md) !important;
     box-shadow: var(--shadow-sm) !important;
-    padding: 8px 12px !important;
-    min-height: 40px !important;
+    padding: 8px 14px !important;
+    min-height: 42px !important;
     display: flex !important;
     align-items: center !important;
     justify-content: flex-start !important;
     font-weight: 600 !important;
-    font-size: 13.5px !important;
-    transition: background 0.16s var(--ease), border-color 0.16s var(--ease), box-shadow 0.16s var(--ease) !important;
+    font-size: 14px !important;
+    transition: all 0.16s ease !important;
 }
 section[data-testid="stSidebar"] .st-key-sidebar_new_chat_btn button:hover {
-    background: var(--surface-2) !important;
+    background: var(--surface-3) !important;
     border-color: var(--border-strong) !important;
-    box-shadow: var(--shadow-md) !important;
     color: var(--ink-primary) !important;
 }
 section[data-testid="stSidebar"] .st-key-sidebar_new_chat_btn button [data-testid="stIconMaterial"] {
     color: var(--primary-indigo) !important;
-    font-size: 18px !important;
+    font-size: 19px !important;
     margin-right: 6px !important;
 }
 section[data-testid="stSidebar"] .st-key-sidebar_new_chat_btn button::after {
@@ -1036,9 +1038,8 @@ section[data-testid="stSidebar"] .st-key-sidebar_new_chat_btn button::after {
     font-weight: 500;
     color: var(--ink-muted);
     padding: 2px 6px;
-    background: var(--surface-1);
-    border: 1px solid var(--border-hairline);
-    border-radius: 5px;
+    background: var(--surface-3);
+    border-radius: 4px;
     margin-left: auto;
 }
 
@@ -1404,15 +1405,29 @@ div[data-testid="stChatMessage"] h3 { font-size: 16.5px !important; font-weight:
 div[data-testid="stChatMessage"] h4 { font-size: 15.5px !important; font-weight: 600 !important; margin: 12px 0 4px !important; }
 
 .char-badge {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 0 !important; margin: 0 0 8px !important;
-    background: transparent !important; border: 0 !important; border-radius: 0 !important;
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 10px !important; margin: 0 0 10px !important;
+    background: var(--surface-1) !important;
+    border: 1px solid var(--border-hairline) !important;
+    border-radius: var(--radius-full) !important;
     font-family: var(--font-sans) !important;
-    font-size: 12.5px !important; font-weight: 500 !important; letter-spacing: 0 !important;
-    color: var(--ink-muted) !important;
+    font-size: 12px !important; font-weight: 600 !important; letter-spacing: 0.01em !important;
+    color: var(--ink-secondary) !important;
 }
-.char-badge.char-master, .char-badge.char-senior, .char-badge.char-analyst {
-    color: var(--ink-muted) !important; background: transparent !important; border: 0 !important;
+.char-badge.char-master {
+    color: var(--shu) !important;
+    background: var(--shu-soft) !important;
+    border-color: transparent !important;
+}
+.char-badge.char-senior {
+    color: var(--accent-red) !important;
+    background: var(--accent-red-soft) !important;
+    border-color: transparent !important;
+}
+.char-badge.char-analyst {
+    color: var(--ink-primary) !important;
+    background: var(--surface-3) !important;
+    border-color: var(--border-hairline) !important;
 }
 .memory-badge {
     display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; margin: 2px 0 12px;
@@ -1421,25 +1436,27 @@ div[data-testid="stChatMessage"] h4 { font-size: 15.5px !important; font-weight:
     font-size: 11.5px !important; font-weight: 500 !important;
 }
 .file-attachment-card {
-    display: inline-flex; align-items: center; gap: var(--space-3);
-    background: var(--surface-2) !important; border: 1px solid var(--border-subtle) !important;
-    border-radius: var(--radius-lg) !important; padding: 12px 16px !important; margin-bottom: var(--space-3) !important;
+    display: inline-flex; align-items: center; gap: 12px;
+    background: var(--surface-2) !important; border: 1px solid var(--border-hairline) !important;
+    border-radius: var(--radius-lg) !important; padding: 10px 16px !important; margin-bottom: 10px !important;
     box-shadow: var(--shadow-sm) !important;
 }
 .file-attachment-details { display: flex; flex-direction: column; }
 .file-attachment-name { color: var(--ink-primary) !important; font-weight: 600 !important; font-size: 13.5px !important; }
 .file-attachment-meta { color: var(--ink-muted) !important; font-size: 11px !important; }
 
-/* 回答下の操作列：控えめなテキストボタン */
+/* 回答下の操作列：控えめなテキストボタン（Hoverで明確化） */
 div[data-testid="stChatMessage"] .stButton > button,
 div[data-testid="stChatMessage"] [data-testid="stPopover"] > button {
-    min-height: 30px !important; padding: 2px 12px !important;
-    font-size: 12px !important; color: var(--ink-muted) !important;
-    border-color: transparent !important; background: transparent !important;
+    min-height: 30px !important; padding: 3px 10px !important;
+    border-radius: var(--radius-sm) !important;
+    font-size: 12px !important; font-weight: 500 !important; color: var(--ink-muted) !important;
+    border: 1px solid transparent !important; background: transparent !important; box-shadow: none !important;
 }
 div[data-testid="stChatMessage"] .stButton > button:hover,
 div[data-testid="stChatMessage"] [data-testid="stPopover"] > button:hover {
-    color: var(--ink-primary) !important; border-color: transparent !important; background: var(--surface-3) !important;
+    color: var(--ink-primary) !important; border-color: var(--border-hairline) !important;
+    background: var(--surface-1) !important; box-shadow: none !important; transform: none !important;
 }
 
 /* 回答下の「⋮」メニュー：アイコンだけの小さなボタン */
@@ -1483,18 +1500,18 @@ div[data-testid="stBottomBlockContainer"]::after {
     text-align: center !important;
     font-size: 11px !important;
     line-height: 1.4 !important;
-    color: var(--ink-secondary) !important;
-    padding: 5px 0 0 !important;
+    color: var(--ink-muted) !important;
+    padding: 6px 0 0 !important;
 }
 
-/* Figma Auto-Layout 準拠カード型コンポーザー（浮遊カード・Hairlineボーダー・フォーカスリング） */
+/* カード型コンポーザー（Figma Elevation 2 ＋ Hairline Border ＋ Focus Ring） */
 div[data-testid="stChatInput"] {
     background: var(--composer, #ffffff) !important;
     border: 1px solid var(--border-subtle) !important;
     border-radius: 24px !important;
     box-shadow: var(--shadow-float) !important;
     padding: 10px 14px 8px 14px !important;
-    transition: box-shadow 0.18s var(--ease), border-color 0.18s var(--ease), background 0.18s var(--ease) !important;
+    transition: box-shadow 0.2s var(--ease), border-color 0.2s var(--ease), background 0.2s var(--ease) !important;
     position: relative !important;
 }
 div[data-testid="stChatInput"] div:has(> div > [data-testid="stChatInputSubmitButton"]) {
@@ -1515,7 +1532,7 @@ div[data-testid="stChatInput"] div:has(> div > [data-testid="stChatInputSubmitBu
     margin-left: auto !important;
 }
 div[data-testid="stChatInput"]:focus-within {
-    border: 1px solid var(--shu) !important;
+    border-color: var(--shu) !important;
     box-shadow: var(--shadow-md), 0 0 0 3px var(--shu-soft) !important;
     background: var(--composer, #ffffff) !important;
 }
@@ -1529,12 +1546,12 @@ div[data-testid="stChatInput"] [data-baseweb] {
     background: transparent !important; background-color: transparent !important; box-shadow: none !important;
 }
 div[data-testid="stChatInput"] textarea {
-    background: transparent !important; color: var(--ink-primary) !important;
-    font-size: 15.5px !important; line-height: 24px !important;
+    background: transparent !important; color: var(--ink-primary, #1f1f1f) !important;
+    font-size: 16px !important; line-height: 24px !important;
     padding: 2px 6px 6px 6px !important;
     min-height: 26px !important;
 }
-div[data-testid="stChatInput"] textarea::placeholder { color: var(--ink-dim) !important; font-size: 15.5px !important; }
+div[data-testid="stChatInput"] textarea::placeholder { color: var(--ink-dim, #5f6368) !important; font-size: 16px !important; }
 
 /* ツールバー内のアイコンボタン共通（添付＋ボタン、マイクなど） */
 div[data-testid="stChatInput"] button {
@@ -1542,34 +1559,33 @@ div[data-testid="stChatInput"] button {
     border: 0 !important; border-radius: 999px !important;
     width: 32px !important; height: 32px !important; min-height: 32px !important;
     display: inline-flex !important; align-items: center !important; justify-content: center !important;
-    transition: background 0.16s var(--ease), color 0.16s var(--ease), transform 0.12s var(--ease) !important;
+    transition: all 0.18s ease !important;
 }
 div[data-testid="stChatInput"] button:hover {
-    background: var(--surface-3) !important;
+    background: rgba(0, 0, 0, 0.06) !important;
     color: var(--ink-primary) !important;
 }
 
-/* 送信ボタン：完全な円形、ブランドアクセント、ホバースケール */
+/* 送信ボタン：完全な円形、プライマリインディゴ（#1B365D）、ホバースケール */
 div[data-testid="stChatInputSubmitButton"] button, div[data-testid="stChatInput"] button[data-testid="stChatInputSubmitButton"] {
-    background: var(--shu) !important;
-    color: var(--on-accent) !important;
+    background: var(--primary-indigo, #1B365D) !important;
+    color: #ffffff !important;
     border-radius: 50% !important;
     width: 32px !important; height: 32px !important; min-width: 32px !important; min-height: 32px !important;
-    box-shadow: var(--shadow-sm) !important;
-    transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.16s var(--ease), box-shadow 0.16s var(--ease) !important;
+    box-shadow: 0 2px 6px rgba(27, 54, 93, 0.25) !important;
+    transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.18s ease, opacity 0.18s ease !important;
 }
 div[data-testid="stChatInputSubmitButton"] button:hover, div[data-testid="stChatInput"] button[data-testid="stChatInputSubmitButton"]:hover {
-    opacity: 0.9 !important;
-    color: var(--on-accent) !important;
-    box-shadow: var(--shadow-md) !important;
+    background: #142847 !important;
+    color: #ffffff !important;
     transform: scale(1.06) !important;
 }
 div[data-testid="stChatInputSubmitButton"] button:active, div[data-testid="stChatInput"] button[data-testid="stChatInputSubmitButton"]:active {
     transform: scale(0.94) !important;
 }
 div[data-testid="stChatInput"] button:disabled {
-    background: var(--surface-3) !important;
-    color: var(--ink-dim) !important;
+    background: rgba(0, 0, 0, 0.06) !important;
+    color: rgba(0, 0, 0, 0.25) !important;
     box-shadow: none !important;
     cursor: not-allowed !important;
     transform: none !important;
@@ -1702,18 +1718,13 @@ div[data-testid="stTextInput"] button { background: transparent !important; colo
 div[role="radiogroup"] label p { color: var(--ink-secondary) !important; }
 
 div[data-baseweb="tab-list"] { border-bottom: 1px solid var(--border-hairline) !important; gap: 18px !important; }
-button[data-baseweb="tab"] { color: var(--ink-muted) !important; font-weight: 500 !important; font-size: 13.5px !important; padding: 10px 6px !important; transition: color 0.16s var(--ease) !important; }
-button[data-baseweb="tab"]:hover { color: var(--ink-primary) !important; }
+button[data-baseweb="tab"] { color: var(--ink-muted) !important; font-weight: 500 !important; font-size: 13px !important; padding: 10px 4px !important; }
 button[data-baseweb="tab"][aria-selected="true"] { color: var(--ink-primary) !important; font-weight: 600 !important; }
-div[data-baseweb="tab-highlight"] { background-color: var(--shu) !important; height: 2px !important; border-radius: 2px !important; }
+div[data-baseweb="tab-highlight"] { background-color: var(--shu) !important; height: 2px !important; }
 
 div[data-testid="stExpander"] {
-    background: var(--surface-2) !important; border: 1px solid var(--border-subtle) !important;
-    border-radius: var(--radius-lg) !important; box-shadow: var(--shadow-sm) !important;
-    transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease) !important;
-}
-div[data-testid="stExpander"]:hover {
-    border-color: var(--border-strong) !important;
+    background: var(--surface-2) !important; border: 1px solid var(--border-hairline) !important;
+    border-radius: var(--radius-lg) !important;
 }
 div[data-testid="stAlert"],
 div[data-testid="stAlert"] > div,
@@ -1723,16 +1734,15 @@ div[role="alert"],
 div[data-testid="stPopoverBody"] div[data-testid="stAlert"],
 div[data-testid="stPopoverBody"] div[data-testid="stAlertContainer"],
 div[data-testid="stPopoverBody"] div[role="alert"] {
-    background: var(--surface-1) !important;
-    background-color: var(--surface-1) !important;
+    background: var(--surface-3) !important;
+    background-color: var(--surface-3) !important;
     border-color: var(--border-subtle) !important;
     color: var(--ink-primary) !important;
 }
 div[data-testid="stAlert"] {
     border: 1px solid var(--border-hairline) !important;
-    border-left: 3.5px solid var(--shu) !important;
+    border-left: 3px solid var(--shu) !important;
     border-radius: var(--radius-md) !important;
-    box-shadow: var(--shadow-sm) !important;
 }
 div[data-testid="stAlert"] p,
 div[data-testid="stAlert"] span,
@@ -1747,8 +1757,8 @@ div[data-testid="stPopoverBody"] div[role="alert"] p {
 }
 .stSpinner > div { border-top-color: var(--shu) !important; }
 .stPlotlyChart {
-    background: var(--surface-2) !important; border: 1px solid var(--border-subtle) !important;
-    border-radius: var(--radius-xl) !important; padding: var(--space-4) !important; box-shadow: var(--shadow-md) !important;
+    background: var(--surface-2) !important; border: 1px solid var(--border-hairline) !important;
+    border-radius: var(--radius-xl) !important; padding: 10px; box-shadow: var(--shadow-sm) !important;
 }
 
 /* ---------- ダークモード時に白背景のまま白文字になって見えなくなる要素の一括対策 ---------- */
