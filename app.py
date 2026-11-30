@@ -1735,6 +1735,26 @@ div[role="dialog"] h1, div[role="dialog"] h2, div[role="dialog"] h3, div[role="d
 div[role="dialog"] label {
     color: var(--ink-primary) !important;
 }
+div[role="dialog"] .legal-doc-wrap {
+    font-size: 14.5px;
+    line-height: 1.85;
+    padding: 4px 6px 12px;
+}
+div[role="dialog"] h3 {
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    margin-top: 20px !important;
+    margin-bottom: 8px !important;
+    padding-left: 10px !important;
+    border-left: 3.5px solid var(--shu) !important;
+}
+div[role="dialog"] ul, div[role="dialog"] ol {
+    padding-left: 20px !important;
+    margin-bottom: 10px !important;
+}
+div[role="dialog"] li {
+    margin-bottom: 6px !important;
+}
 
 /* 2) エクスパンダー（見出し・中身） */
 div[data-testid="stExpander"] summary,
@@ -3598,11 +3618,19 @@ AIへの相談文や動画・画像には、氏名・住所・連絡先などの
 
 @st.dialog("📜 利用規約", width="large")
 def show_terms_dialog():
-    st.markdown(TERMS_OF_SERVICE_MD)
+    st.session_state["_read_terms"] = True
+    with st.container(height=460, border=False):
+        st.markdown(f'<div class="legal-doc-wrap">\n\n{TERMS_OF_SERVICE_MD}\n\n</div>', unsafe_allow_html=True)
+    if st.button("✅ 確認して閉じる", key="close_terms_dlg", type="primary", use_container_width=True):
+        st.rerun()
 
 @st.dialog("🔒 プライバシーポリシー", width="large")
 def show_privacy_dialog():
-    st.markdown(PRIVACY_POLICY_MD)
+    st.session_state["_read_privacy"] = True
+    with st.container(height=460, border=False):
+        st.markdown(f'<div class="legal-doc-wrap">\n\n{PRIVACY_POLICY_MD}\n\n</div>', unsafe_allow_html=True)
+    if st.button("✅ 確認して閉じる", key="close_privacy_dlg", type="primary", use_container_width=True):
+        st.rerun()
 
 # ==================== ログイン画面・新規登録画面 ====================
 GUEST_CHAT_LIMIT = 3  # ゲストが送れるチャット回数（ファイル添付は不可）
@@ -4001,19 +4029,21 @@ def render_login_screen(slot=None):
                                 st.error("ユーザー名またはパスワードが正しくありません。")
 
                 with tab_reg:
-                    with st.expander("📜 利用規約・🔒 プライバシーポリシーを読む（登録前にご確認ください）", expanded=False):
-                        _reg_t1, _reg_t2 = st.tabs(["📜 利用規約", "🔒 プライバシーポリシー"])
-                        with _reg_t1:
-                            with st.container(height=240):
-                                st.markdown(TERMS_OF_SERVICE_MD)
-                        with _reg_t2:
-                            with st.container(height=240):
-                                st.markdown(PRIVACY_POLICY_MD)
+                    st.caption("ご登録前に以下のボタンから全画面ダイアログでお読みください（入力中の内容は消えません）。")
+                    _rt_label = "✅ 利用規約（確認済）" if st.session_state.get("_read_terms") else "📜 利用規約を読む"
+                    _rp_label = "✅ プライバシー（確認済）" if st.session_state.get("_read_privacy") else "🔒 プライバシーポリシーを読む"
+                    _reg_btn_c1, _reg_btn_c2 = st.columns(2)
+                    with _reg_btn_c1:
+                        if st.button(_rt_label, key="reg_open_terms", use_container_width=True):
+                            show_terms_dialog()
+                    with _reg_btn_c2:
+                        if st.button(_rp_label, key="reg_open_privacy", use_container_width=True):
+                            show_privacy_dialog()
                     with st.form("reg_form", clear_on_submit=False, border=False):
-                        reg_name = st.text_input("ユーザー名（英数字3文字以上）", placeholder="例: yamada")
-                        reg_disp = st.text_input("表示名（任意）", placeholder="例: 山田")
-                        reg_pass1 = st.text_input("パスワード（6文字以上）", type="password", placeholder="パスワード")
-                        reg_pass2 = st.text_input("パスワード（確認）", type="password", placeholder="もう一度入力")
+                        reg_name = st.text_input("ユーザー名（英数字3文字以上）", placeholder="例: yamada", key="reg_name_val")
+                        reg_disp = st.text_input("表示名（任意）", placeholder="例: 山田", key="reg_disp_val")
+                        reg_pass1 = st.text_input("パスワード（6文字以上）", type="password", placeholder="パスワード", key="reg_pass1_val")
+                        reg_pass2 = st.text_input("パスワード（確認）", type="password", placeholder="もう一度入力", key="reg_pass2_val")
                         agree_legal = st.checkbox(
                             "上の利用規約およびプライバシーポリシーを読み、内容に同意します（必須）",
                             value=False,
@@ -4023,7 +4053,7 @@ def render_login_screen(slot=None):
                     st.markdown("""<script>(function(){function d(){try{var p=window.parent.document;p.querySelectorAll('input').forEach(function(e){var h=e.getAttribute('placeholder')||'';if(h==='例: yamada'){e.setAttribute('autocomplete','username');e.setAttribute('name','username');}if(h==='パスワード'&&e.type==='password'){e.setAttribute('autocomplete','new-password');e.setAttribute('name','new-password');}if(h==='もう一度入力'&&e.type==='password'){e.setAttribute('autocomplete','new-password');}});p.querySelectorAll('form').forEach(function(f){if(!f.getAttribute('method'))f.setAttribute('method','post');f.setAttribute('autocomplete','on');});}catch(e){}}d();setTimeout(d,500);setTimeout(d,1500);})();</script>""", unsafe_allow_html=True)
                     if submitted_reg:
                         if not agree_legal:
-                            st.error("新規登録するには、上の「📜 利用規約・🔒 プライバシーポリシーを読む」をご確認のうえ、同意にチェックを入れてください。")
+                            st.error("新規登録するには、上のボタンから利用規約およびプライバシーポリシーをご確認のうえ、同意にチェックを入れてください。")
                         elif not reg_name or not reg_pass1:
                             st.error("ユーザー名とパスワードを入力してください。")
                         elif reg_pass1 != reg_pass2:
