@@ -1,5 +1,6 @@
 ﻿import os
 import time
+import datetime
 import json
 import re
 import tempfile
@@ -3414,20 +3415,58 @@ def _sb_delete_user_data(username: str, category: str, item_id: str = "") -> boo
     res = _sb_request("DELETE", f"yumiqa_user_data?data_key=eq.{dkey}")
     return res is not None
 
+def _write_json_atomically(path: str, payload) -> None:
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=directory, suffix=".tmp", delete=False
+        ) as fp:
+            temp_path = fp.name
+            json.dump(payload, fp, ensure_ascii=False, indent=2)
+            fp.flush()
+            os.fsync(fp.fileno())
+        os.replace(temp_path, path)
+        temp_path = None
+    except BaseException:
+        if temp_path and os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+        raise
+
+def _session_version(data: dict) -> tuple:
+    try:
+        updated_at = float(data.get("updated_at_epoch") or 0)
+    except (TypeError, ValueError):
+        updated_at = 0
+    if not updated_at:
+        try:
+            updated_at = datetime.datetime.fromisoformat(
+                str(data.get("updated_at", "")).replace("Z", "+00:00")
+            ).timestamp()
+        except (AttributeError, ValueError, OverflowError, OSError):
+            updated_at = 0
+    messages = data.get("messages")
+    return updated_at, len(messages) if isinstance(messages, list) else 0
+
 def sync_user_cloud_data(username: str, force: bool = False):
     """ログインユーザーの全データ（会話履歴・メモリ・設定・ピン留め等）をSupabaseから1回で同期し、
     ローカルにのみ存在するデータがあればクラウドへ自動移行する"""
     uname = (username or "").strip().lower()
     if not uname or uname == "default" or not is_supabase_enabled():
-        return
+        return False
     if not force and st.session_state.get("_sb_synced_user") == uname:
-        return
+        return True
 
     ukey = user_data_key(uname)
     q = urllib.parse.quote(ukey, safe="")
     rows = _sb_request("GET", f"yumiqa_user_data?username=eq.{q}&select=*")
     if not isinstance(rows, list):
-        return
+        st.session_state["_history_sync_failed"] = True
+        return False
 
     cloud_items = {}
     for r in rows:
@@ -3437,7 +3476,10 @@ def sync_user_cloud_data(username: str, force: bool = False):
 
     # ローカルの保存先パスを準備
     base_dir = os.path.dirname(os.path.abspath(__file__))
-    hist_dir = os.path.join(os.path.dirname(__file__), "history", ukey)
+    if (st.session_state.get("logged_in_user") or "").strip().lower() == uname:
+        hist_dir = get_current_history_dir()
+    else:
+        hist_dir = os.path.join(os.path.dirname(__file__), "history", ukey)
     os.makedirs(hist_dir, exist_ok=True)
     mem_path = os.path.join(os.path.dirname(__file__), "data", "memories", f"{ukey}.json")
     set_path = os.path.join(os.path.dirname(__file__), "data", "user_settings", f"{ukey}.json")
@@ -3446,17 +3488,33 @@ def sync_user_cloud_data(username: str, force: bool = False):
     char_path = os.path.join(base_dir, "sidebar_items", f"{ukey}_char.json")
 
     def _write_local(path, obj):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as fp:
-            json.dump(obj, fp, ensure_ascii=False, indent=2)
+        _write_json_atomically(path, obj)
 
     # 1) クラウドにあるデータをローカルキャッシュへ反映
+    history_sync_ok = True
     for (cat, iid), payload in cloud_items.items():
         if payload is None:
             continue
         try:
             if cat == "session" and iid:
-                _write_local(os.path.join(hist_dir, f"{iid}.json"), payload)
+                if not isinstance(payload, dict) or not isinstance(payload.get("messages"), list):
+                    history_sync_ok = False
+                    continue
+                session_path = os.path.join(hist_dir, f"{iid}.json")
+                local_data = None
+                if os.path.exists(session_path):
+                    try:
+                        with open(session_path, "r", encoding="utf-8") as fp:
+                            local_data = json.load(fp)
+                    except (OSError, ValueError):
+                        local_data = None
+                if (
+                    isinstance(local_data, dict)
+                    and isinstance(local_data.get("messages"), list)
+                    and _session_version(local_data) >= _session_version(payload)
+                ):
+                    continue
+                _write_local(session_path, payload)
             elif cat == "memory":
                 _write_local(mem_path, payload)
             elif cat == "settings":
@@ -3468,20 +3526,37 @@ def sync_user_cloud_data(username: str, force: bool = False):
             elif cat == "char":
                 _write_local(char_path, payload)
         except Exception:
-            pass
+            if cat == "session":
+                history_sync_ok = False
 
     # 2) ローカルにしか無い既存データ（移行前データ）があればクラウドへ自動アップロード
     try:
         for fname in os.listdir(hist_dir):
             if fname.endswith(".json"):
                 sid = fname[:-5]
-                if ("session", sid) not in cloud_items:
+                try:
                     with open(os.path.join(hist_dir, fname), "r", encoding="utf-8") as fp:
                         sdata = json.load(fp)
-                    if isinstance(sdata, dict) and sdata.get("messages"):
-                        _sb_upsert_user_data(uname, "session", sid, sdata, sdata.get("updated_at", ""))
+                except (OSError, ValueError):
+                    history_sync_ok = False
+                    continue
+                if not isinstance(sdata, dict) or not sdata.get("messages"):
+                    continue
+                cloud_data = cloud_items.get(("session", sid))
+                if (
+                    not isinstance(cloud_data, dict)
+                    or _session_version(sdata) > _session_version(cloud_data)
+                    or (
+                        _session_version(sdata) == _session_version(cloud_data)
+                        and sdata != cloud_data
+                    )
+                ):
+                    if not _sb_upsert_user_data(
+                        uname, "session", sid, sdata, sdata.get("updated_at", "")
+                    ):
+                        history_sync_ok = False
     except Exception:
-        pass
+        history_sync_ok = False
 
     for cat, lpath in [
         ("memory", mem_path),
@@ -3498,7 +3573,13 @@ def sync_user_cloud_data(username: str, force: bool = False):
             except Exception:
                 pass
 
-    st.session_state["_sb_synced_user"] = uname
+    if history_sync_ok:
+        st.session_state["_sb_synced_user"] = uname
+        st.session_state.pop("_history_sync_failed", None)
+        st.session_state.pop("_history_cloud_save_failed", None)
+    else:
+        st.session_state["_history_sync_failed"] = True
+    return history_sync_ok
 
 
 # ==================== 解答・解析改善用の匿名学習ログ蓄積 ====================
@@ -4366,10 +4447,16 @@ def rename_session(session_id: str, new_title: str):
             with open(path, "r", encoding="utf-8") as fp:
                 data = json.load(fp)
             data["title"] = new_title.strip()
-            with open(path, "w", encoding="utf-8") as fp:
-                json.dump(data, fp, ensure_ascii=False, indent=2)
+            now_epoch = time.time()
+            data["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now_epoch))
+            data["updated_at_epoch"] = now_epoch
+            _write_json_atomically(path, data)
             _cur_u = st.session_state.get("logged_in_user", "default")
-            _sb_upsert_user_data(_cur_u, "session", session_id, data, data.get("updated_at", ""))
+            if is_supabase_enabled():
+                if not _sb_upsert_user_data(_cur_u, "session", session_id, data, data.get("updated_at", "")):
+                    st.session_state["_history_cloud_save_failed"] = True
+                else:
+                    st.session_state.pop("_history_cloud_save_failed", None)
         except Exception:
             pass
 
@@ -4500,17 +4587,22 @@ def save_current_session(session_id: str, messages: list, custom_title: str = No
                     title = first_line[:16] + ("..." if len(first_line) > 16 else "")
                 break
 
-    now_str = time.strftime("%Y-%m-%d %H:%M")
+    now_epoch = time.time()
+    now_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now_epoch))
     data = {
         "id": session_id,
         "title": title,
         "updated_at": now_str,
+        "updated_at_epoch": now_epoch,
         "messages": messages
     }
-    with open(path, "w", encoding="utf-8") as fp:
-        json.dump(data, fp, ensure_ascii=False, indent=2)
+    _write_json_atomically(path, data)
     _cur_u = st.session_state.get("logged_in_user", "default")
-    _sb_upsert_user_data(_cur_u, "session", session_id, data, now_str)
+    if is_supabase_enabled():
+        if _sb_upsert_user_data(_cur_u, "session", session_id, data, now_str):
+            st.session_state.pop("_history_cloud_save_failed", None)
+        else:
+            st.session_state["_history_cloud_save_failed"] = True
 
 
 def export_session_to_text(messages: list) -> str:
@@ -5075,6 +5167,16 @@ html body a#yumiqa-onetap-saved-btn:hover { background: var(--surface-1) !import
     .st-key-auth_top { right: 14px; top: 14px; }
     .auth-top-text { display: none; }
     .st-key-auth_footer { position: static; margin: 26px 0 24px; }
+}
+@media (max-width: 900px) {
+    [data-testid="stMainBlockContainer"]:has(.login-wrap) {
+        padding-top: calc(var(--device-safe-top, env(safe-area-inset-top, 0px)) + 20px) !important;
+        padding-bottom: calc(var(--device-safe-bottom, env(safe-area-inset-bottom, 0px)) + 16px) !important;
+    }
+    [data-testid="stMainBlockContainer"]:has(.login-wrap) .login-wrap {
+        margin: clamp(4px, 1vh, 8px) 0 12px !important;
+    }
+    [data-testid="stMainBlockContainer"]:has(.login-wrap) .st-key-login_card { padding: 16px !important; }
 }
 @media (min-width: 901px) {
     [data-testid="stMainBlockContainer"]:has(.login-wrap) { padding-top: 24px !important; }
@@ -5748,14 +5850,18 @@ def render_settings_page():
             if is_supabase_enabled():
                 st.caption(f"🟢 クラウド自動保存中（ID: `{_cur_login_u}`）")
                 if st.button("最新の履歴を同期", use_container_width=True, key="btn_sync_cloud_now"):
-                    sync_user_cloud_data(_cur_login_u, force=True)
-                    _reloaded = load_session_messages(st.session_state.get("current_session_id", ""))
-                    if _reloaded is not None:
-                        st.session_state.messages = _reloaded
-                    st.toast("クラウドから最新の会話・設定を同期しました！")
-                    st.rerun()
+                    _sync_ok = sync_user_cloud_data(_cur_login_u, force=True)
+                    if _sync_ok:
+                        _reloaded = load_session_messages(st.session_state.get("current_session_id", ""))
+                        if _reloaded is not None:
+                            st.session_state.messages = _reloaded
+                        st.toast("クラウドから最新の会話・設定を同期しました！")
+                        st.rerun()
+                    else:
+                        st.error("クラウド同期に失敗しました。端末内の履歴は保持されています。")
             else:
                 st.caption(f"🟡 ローカル保存モード（ID: `{_cur_login_u}`）")
+                st.warning("クラウド同期未設定のため、サーバー再起動や再デプロイ後の履歴復元は保証されません。")
 
             _share_tok = _query_login_token() or issue_login_token(_cur_login_u, is_guest=False)
             _share_url = f"https://aikyudo-6d3n8m5yhzqubjdnr4bbax.streamlit.app/?auth={_share_tok}"
@@ -7439,6 +7545,8 @@ if text_to_send or files_to_send:
             </div>
             """, unsafe_allow_html=True)
             st.markdown(user_msg_text)
+        if "current_session_id" in st.session_state:
+            save_current_session(st.session_state.current_session_id, st.session_state.messages)
 
         # 動画・画像分析の回答も、同じ吹き出し内で生成しながら表示する
         c_info = CHARACTERS.get(selected_char, char_info)
@@ -7492,6 +7600,8 @@ if text_to_send or files_to_send:
             welcome_slot.empty()
         with st.chat_message("user"):
             st.markdown(text_to_send)
+        if "current_session_id" in st.session_state:
+            save_current_session(st.session_state.current_session_id, st.session_state.messages)
 
         # 2) 射手カルテの自動学習・タイトル生成は、回答のストリーミングと並行して裏で実行
         _cur_user = st.session_state.get("logged_in_user", "default")
@@ -7558,3 +7668,6 @@ if text_to_send or files_to_send:
                     smart_title = None
             save_current_session(st.session_state.current_session_id, st.session_state.messages, custom_title=smart_title)
         _pool.shutdown(wait=False)
+
+if st.session_state.get("_history_sync_failed") or st.session_state.get("_history_cloud_save_failed"):
+    st.warning("会話履歴は端末内に保存されていますが、クラウド同期に失敗しました。ネット接続を確認してください。")
