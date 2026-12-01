@@ -1915,6 +1915,51 @@ div[role="dialog"] li {
     margin-bottom: 6px !important;
 }
 
+/* --- 規約・プライバシーダイアログ：ライト/ダークどちらでも必ず読めるようにする --- */
+div[data-testid="stDialog"] div[role="dialog"] {
+    color-scheme: inherit;
+    z-index: 2147483600 !important;
+}
+div[data-testid="stDialog"] {
+    z-index: 2147483500 !important;
+}
+/* 中の入れ子コンテナ（st.container(height=...) 等）が暗い背景を引き継がないようにする */
+div[role="dialog"] [data-testid="stVerticalBlock"],
+div[role="dialog"] [data-testid="stVerticalBlockBorderWrapper"],
+div[role="dialog"] [data-testid="stElementContainer"],
+div[role="dialog"] [data-testid="stMarkdownContainer"],
+div[role="dialog"] [data-testid="stMarkdown"],
+div[role="dialog"] .legal-doc-wrap {
+    background: transparent !important;
+    color: var(--ink-primary) !important;
+}
+/* **太字** / 斜体 / リンク / コード / 表 / 引用 などの色が Streamlit 既定色（OS がダークだと白）のままにならないように */
+div[role="dialog"] .legal-doc-wrap,
+div[role="dialog"] .legal-doc-wrap * {
+    color: var(--ink-primary) !important;
+}
+div[role="dialog"] .legal-doc-wrap a { color: var(--link) !important; text-decoration: underline; }
+div[role="dialog"] .legal-doc-wrap code {
+    background: var(--surface-3) !important; color: var(--ink-primary) !important;
+}
+div[role="dialog"] .legal-doc-wrap blockquote { border-left: 3px solid var(--border-strong) !important; }
+div[role="dialog"] .legal-doc-wrap th,
+div[role="dialog"] .legal-doc-wrap td { border-color: var(--border-subtle) !important; }
+div[role="dialog"] .legal-doc-wrap hr { border-color: var(--border-subtle) !important; }
+/* ダイアログのタイトル・閉じるボタン */
+div[role="dialog"] [data-testid="stDialogTitle"],
+div[role="dialog"] header,
+div[role="dialog"] header * { color: var(--ink-primary) !important; background: transparent !important; }
+div[role="dialog"] button[aria-label="Close"] { color: var(--ink-primary) !important; }
+div[role="dialog"] button[aria-label="Close"] svg { fill: var(--ink-primary) !important; }
+
+/* ダイアログ表示中にポップオーバーが前面に残らないよう非表示にする */
+body:has(div[role="dialog"]) div[data-baseweb="popover"]:has(div[data-testid="stPopoverBody"]),
+body:has(div[role="dialog"]) div[data-testid="stPopoverBody"] {
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
 /* 2) エクスパンダー（見出し・中身） */
 div[data-testid="stExpander"] summary,
 div[data-testid="stExpander"] details,
@@ -4556,8 +4601,41 @@ PRIVACY_POLICY_MD = """
 AIへの相談文や動画・画像には、氏名・住所・連絡先などの**不要な個人情報や、許可のない第三者の姿を含めないよう**ご注意ください。
 """
 
+def _legal_dialog_style() -> str:
+    """規約・プライバシーダイアログの配色を、CSS変数に頼らず直接指定する。
+    （ライト設定なのにダイアログだけ真っ黒になる／文字が背景に溶ける問題の対策）
+    選択中のテーマ（ライト／ダーク／自動）に合わせて背景と文字色を必ず対にする。"""
+    def _rules(bg, fg, accent, link, color_scheme):
+        surf = 'html body div[data-testid="stDialog"] div[role="dialog"], html body div[role="dialog"], html body div[role="dialog"] > div, html body div[role="dialog"] > div > div'
+        inner = ('html body div[role="dialog"] [data-testid="stVerticalBlock"], html body div[role="dialog"] [data-testid="stVerticalBlockBorderWrapper"], '
+                 'html body div[role="dialog"] [data-testid="stElementContainer"], html body div[role="dialog"] [data-testid="stMarkdownContainer"], '
+                 'html body div[role="dialog"] .legal-doc-wrap')
+        text = ('html body div[role="dialog"] .legal-doc-wrap, html body div[role="dialog"] .legal-doc-wrap *, '
+                'html body div[role="dialog"] h1, html body div[role="dialog"] h2, html body div[role="dialog"] h3, '
+                'html body div[role="dialog"] header, html body div[role="dialog"] header *, '
+                'html body div[role="dialog"] [data-testid="stDialogTitle"]')
+        return (
+            f'{surf}{{background:{bg} !important;background-color:{bg} !important;color:{fg} !important;color-scheme:{color_scheme} !important;}}'
+            f'{inner}{{background:{bg} !important;background-color:{bg} !important;color:{fg} !important;}}'
+            f'{text}{{color:{fg} !important;}}'
+            f'html body div[role="dialog"] .legal-doc-wrap a{{color:{link} !important;}}'
+            f'html body div[role="dialog"] .legal-doc-wrap h3{{border-left-color:{accent} !important;}}'
+            f'html body div[role="dialog"] button[aria-label="Close"], html body div[role="dialog"] button[aria-label="Close"] svg{{color:{fg} !important;fill:{fg} !important;}}'
+        )
+    light = _rules("#FFFFFF", "#171D1A", "#006950", "#006950", "light")
+    dark = _rules("#1B211E", "#DEE4DF", "#61DBB4", "#61DBB4", "dark")
+    theme = st.session_state.get("ui_theme", "自動")
+    if theme == "ライト":
+        css = light
+    elif theme == "ダーク":
+        css = dark
+    else:
+        css = light + "@media (prefers-color-scheme: dark){" + dark + "}"
+    return f"<style>{css}</style>"
+
 @st.dialog("利用規約", width="large")
 def show_terms_dialog():
+    st.markdown(_legal_dialog_style(), unsafe_allow_html=True)
     with st.container(height=460, border=False):
         st.markdown(f'<div class="legal-doc-wrap">\n\n{TERMS_OF_SERVICE_MD}\n\n</div>', unsafe_allow_html=True)
     # 開いただけでは「確認済み」にしない。最後まで読んで「確認して閉じる」を押したときだけ確認済みにする
@@ -4567,6 +4645,7 @@ def show_terms_dialog():
 
 @st.dialog("プライバシーポリシー", width="large")
 def show_privacy_dialog():
+    st.markdown(_legal_dialog_style(), unsafe_allow_html=True)
     with st.container(height=460, border=False):
         st.markdown(f'<div class="legal-doc-wrap">\n\n{PRIVACY_POLICY_MD}\n\n</div>', unsafe_allow_html=True)
     if st.button("確認して閉じる", key="close_privacy_dlg", type="primary", use_container_width=True):
@@ -6974,14 +7053,19 @@ with st.container(key="topbar"):
         </div>
         """, unsafe_allow_html=True)
     with tb_c_right:
-        with st.popover("?", use_container_width=False):
-            st.caption("弓道AI「YUMIQA」サポート・規約")
-            if st.button("📜 利用規約", key="top_help_terms", use_container_width=True):
-                show_terms_dialog()
-            if st.button("🔒 プライバシーポリシー", key="top_help_privacy", use_container_width=True):
-                show_privacy_dialog()
-            if st.button("📹 動画診断ガイド", key="top_help_guide", use_container_width=True):
-                show_video_diagnosis_guide()
+        _top_help_action = st.menu_button(
+            "?",
+            options=["📜 利用規約", "🔒 プライバシーポリシー", "📹 動画診断ガイド"],
+            key="top_help_menu",
+            type="tertiary",
+        )
+
+if _top_help_action == "📜 利用規約":
+    show_terms_dialog()
+elif _top_help_action == "🔒 プライバシーポリシー":
+    show_privacy_dialog()
+elif _top_help_action == "📹 動画診断ガイド":
+    show_video_diagnosis_guide()
 
 # ユーザーメッセージがまだない場合はYUMIQAスタイルのウェルカム画面を表示
 quick_prompt = st.session_state.pop("sidebar_prompt", None)  # サイドバーのピン留め／プロジェクトからの質問
