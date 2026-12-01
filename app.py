@@ -433,6 +433,7 @@ def get_mato_svg(size: int = 28, center_color: str = "#B83B2A") -> str:
 
 # ==================== 表示テーマ（自動／ライト／ダーク） ====================
 THEME_CHOICES = ["自動", "ライト", "ダーク"]
+UI_THEME_COOKIE = "yumiqa_theme"
 _THEME_LIGHT_VARS = (
     "--canvas: #FFFFFF; "
     "--canvas-subtle: #EFF5F0; "
@@ -549,27 +550,59 @@ _YUMIQA_MATO_MARK_URI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwC
 _YUMIQA_SEND_BTN_URI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAEBklEQVR4nLyYDUwTVxzAH9deaenHtbShOOsGDtLadGwC6iZougmUbUxhko3hTLZ1DKeZW1ycmcuyQba5LSMxM1vXEJNlWTIgWyQZLCuiNkECVeInRgpCi6IUC7RVqLUt4r8B0SqFd7XtL2lz7+v/y7179+69x5yenkZ42Cdcx8zdJ6x9/aM269h1y+gIZKZKpKnipOWS5NUp6XmKjEQuHzNa3KLiYZfjgLG56fzJ89cuo8XIXLb8FVXW9vUvL6FEKGwxKH88fEjfZrjl8yI6cEjWtnWa3fklC+jnF4etfFS/t7BUwhNgib1+386Gg/rjBhQJKnM1P7+hZTHJRcRjEzdf033bYTGjyPFCqvzfD78Q84LGHfFgwjflL9J9E1krAAE36fdB8JDij+prOy29KAq091+E4POLf2v7X3+8BUUNCA6KueTsM7a5HClfVt72+1A0YZOsgWrdEioRzd3x18110bYCHp/3h5ZDM9cB8cCorba9FcUE6PBh1/isuPq/hjvTd1BMgJuuaq6HCyb8OiP9/iyMsa8b/oke25B55BqiDSnPeH1PxtJ4RBvQgZQhy885Yj6H6EE+lfVe07ubyzIzJPau1mH3FKKHTChmSNSrLgxfodOKlCq3NmlfVcHsyxBkP6PiXTYZ7R5abgmPD+LVg+N2/DbS9PLGiuJs9r00Q/S8agXT0nVk3IMfBL5XDJStcN1yYzagUor+rNii5k92thm6hfK026f2n7yhSJPnKZ909neZnLgzAZskCdsNB2ZtSqb5XastpLxnjtaUGbqdgbxJo6Gm7KjFQ2Xu1+6slCVghrK5nASbycKrnKBIz1WLvT0dB4obTw/ez7cbGve90zHkEavK0mUUwoWZTAldHpyudpvaatRDSU5L76A/uMRvr/+r2trJtVqsLoQFSJnJAhHue+x3nu1zhiiym/pojFCQgliIYg5IiedkqSjmgJQofnYNijkgDSwEFFU7wpquw0QufaLnq18Cn8VCZSaKITN9HBB//GJR/CPr3igBol0bNs6KYeP1yUtFKCaAKIkvRHNrrs81mwVs3AkvbPhszl5N6cz1rJjicHVvVaIoU7tlu4CTECQGylet31NQgqIGBH8zK3cuGbST+G7j2+vSlCgKFCpXQvAHc4LEBEH8XbF7mUiCIgosdOq0n0LwkGIAhtylql9hb4kihHZtXn+1DsbQQ/khTwRgn7OjrvZx1ttEHKEv3/Z+Tv68pQsdRZhHrv50uPEPk9E75Ud0IAnG1jXqzwpK5NKloeosfvgy5Bj7vuWfg+2tHozNFZcV/0Fuwa4Nm2Qi8cI14/CPmzoGzA2n2k9Yex3uSYd7wumehExhAlfI4SZyeTlPryhduRYOnTCj3QUAAP//xPGWXAAAAAZJREFUAwAWYpPkdUiD2wAAAABJRU5ErkJggg=="
 _YUMIQA_UPLOAD_CLOUD_URI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAFP0lEQVR4nNSZ0U9aVxzHD5cD9yKXSeVm3Mq1Ns7ZpjA1tbFLH8zWdI1r3JLuoalNm6yJJlvSx+3v2N7rAw9kM/FBYxPXzEQbkzaZmaY6MdGqAQULBvUyQS5y4e53AcExKvciYvcNgXDugd8nv3PO73fO72BJkpBKpZDEJ2JhMSYkE/GUGE/J79BOEjqSwPCitLpabDDrDATSIJXSKAcCq1sHezuJKNAAU8n+QANMdTrjh3oTUCJlUgSUkJKe2LZf4FU785CMo85dMJzTabQlO5cASiJpPbazEdtJovJg8tIiTYOh7gJ1TqshUHlA0eTBwp5/P5VAlVMNoW811Ru0eqQWCObKwt7bJMzgSkunIRy0DaYXUg4E02V5fwudmmDtXTayLPkBUgLkj4eXo0F0+moxWm1kbUFj4fwKJ2JvqkIDAkMQQdAxQBDo/opsnnQ5KRYYWohsglFUFEiUkkADIQdVUYm00aSUKgK0IfCRZBxVXWB0XdhFBUCQFjaOtFZZPmE3kUr+C2hd2DnqtypLlFI5J8lA4J5NIYzOVOCkzJZBBgoloilUtbVVXAAAGIdAB3voJBIioUAgwAsiOpEyGBhW+25iH5UlMbQ09fz3Vyu54TZam9tu3LphZymkXoCRkiRNMP63O/IWqVfEM/Gr61WwiFssV+/33rlsRurVZrJh2GMg9RJDc6ODaRqqsbPn886LLI34wMrs+PNpv7A9OzJm7bvXwSjdJeYUFgVCKGe7E1l9MbEmAE3TV329tx2cmcaYZrj224/67l4B1whrUy9WI0i1AIYoSCWlfxNa+mNkeGwBVgTZ1H3HnnaDyMOklgcPM/abn7WQsLlbmfPySK0AhjhIqVgcgu/l0MDQ+GtvNG38EkfjzPA5Bwaco3Mh+a9o7iMWWoWgN6TaRwBDxJVnU8E7NTLphZHCtU3Xvrh7/8tLZizy7lHXs0VwBr/4zDXq5kUMpyC5d3jW9fNPzpdeNVQAQyjvHfHMuEPwael82P+g57q9maUiS2PO4cXc0PCLw84xdwQznNVCy1RRz+QvgxM+QbkRRJAKjiZZc56gPFJsayuXCTMi75lb5ZHWbE1v+2qtZi3iV90hy81v+7//4cfvelqMcG7xzUyvKPUSwGA9gcs9V2Cm/ZvHTECkolPOoTCydT3sMgqY5cw4+7Sr88/lyUA86OORg1byjwBD6BWfKWm2FpYPCszP58cAmzmOyYVliuGyNGmJ8XC6I6aVmgAY8JDSITM3X7cza7Oh7WnX01B7Z1szQ1MkybBs5rEQ9XtWKSpnWwi8npiF6YVtV5oZhSYARl3qEAIzo4O/LecDjLaxu7/3GppxPR33FF2tWuunDx51NyrMbXb6PFGHa5RXKCi2496TJ723WptYY74VMx09X1/ljAWdSbOtteexchrAgMqEfC6b2/PtlJvwK6g6XU2biZPjEKM3ofdAGYw0kM6I3gNlMGQgqCZdNFjQmQoAMkWtbOpoIM06xSG74gLTDVR2Q5cFwoS20VCHzkhgGh+6I59cbaQZKpWo6qrFFJjOfc0DERqNgz6vvDpZEYE5B10PpvMYRx9DKvmErlddyS1XUAwFcwXJtHA/ZMLUx0YrqoqgiAbmChqLDJBc1ZKkN/tbp3eYhUFoqbFaySIB+Z1FTyilzUf84ilUIPQarcNU/64FdFxZOJZMQIWrskUjo1YPCeuYpVOicC4hySfwUMY/uauwhmg0WCAAao69AFF0tQA0wAQVk7KvFhrkqwWIfqXPFP/Py5cC/ed6Sr6hQukol7mhOsn11D8AAAD//znC1hwAAAAGSURBVAMA0OxrahugwRkAAAAASUVORK5CYII="
 
-def _ui_theme_path() -> str:
-    user = st.session_state.get("logged_in_user") or "archer"
+def _ui_theme_path(user=None):
+    user = user or st.session_state.get("logged_in_user")
+    if not user:
+        return None
     user_safe = "".join(c for c in user if c.isalnum() or c in ("-", "_")) or "archer"
     d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sidebar_items")
-    os.makedirs(d, exist_ok=True)
     return os.path.join(d, f"{user_safe}_theme.json")
 
-def load_ui_theme() -> str:
+def _read_saved_ui_theme(user):
+    path = _ui_theme_path(user)
+    if not path:
+        return None
     try:
-        with open(_ui_theme_path(), "r", encoding="utf-8") as fp:
-            v = json.load(fp).get("theme", "ライト")
-        return v if v in THEME_CHOICES else "ライト"
-    except Exception:
-        return "ライト"
+        with open(path, "r", encoding="utf-8") as fp:
+            data = json.load(fp)
+    except FileNotFoundError:
+        return None
+    except (OSError, json.JSONDecodeError) as exc:
+        st.warning(f"保存済みのテーマ設定を読み込めませんでした: {exc}")
+        return None
+    theme = data.get("theme") if isinstance(data, dict) else None
+    if theme not in THEME_CHOICES:
+        st.warning("保存済みのテーマ設定が無効なため、ブラウザーの設定を使用します。")
+        return None
+    return theme
+
+def _browser_ui_theme() -> str:
+    cookie_value = st.context.cookies.get(UI_THEME_COOKIE, "")
+    cookie_themes = {"auto": "自動", "light": "ライト", "dark": "ダーク"}
+    theme = cookie_themes.get(cookie_value, cookie_value if cookie_value in THEME_CHOICES else None)
+    if theme:
+        return theme
+    last_user = st.context.cookies.get("yumiqa_last_u", "")
+    return _read_saved_ui_theme(last_user) or "自動"
+
+def load_ui_theme(user: str = None) -> str:
+    return _read_saved_ui_theme(user or st.session_state.get("logged_in_user")) or _browser_ui_theme()
 
 def save_ui_theme():
-    try:
-        with open(_ui_theme_path(), "w", encoding="utf-8") as fp:
-            json.dump({"theme": st.session_state.get("ui_theme", "自動")}, fp, ensure_ascii=False)
-    except Exception:
-        pass
+    theme = st.session_state.get("ui_theme", "自動")
+    if theme not in THEME_CHOICES:
+        st.error("テーマを保存できませんでした。選択し直してください。")
+        return
+    user = st.session_state.get("logged_in_user")
+    if user and not st.session_state.get("is_guest"):
+        path = _ui_theme_path(user)
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fp:
+                json.dump({"theme": theme}, fp, ensure_ascii=False)
+        except OSError as exc:
+            st.error(f"アカウントのテーマ設定を保存できませんでした: {exc}")
+    st.session_state["_ui_theme_cookie_set"] = theme
 
 def _user_font_size_path(user: str = None) -> str:
     target_user = user or st.session_state.get("logged_in_user") or "archer"
@@ -4839,7 +4872,8 @@ def _flush_cookie_js():
     localStorage と Cookie の両方を使う（どちらかが使えない環境でも動くように）。"""
     set_tok = st.session_state.pop("_cookie_set", None)
     clear = st.session_state.pop("_cookie_clear", False)
-    if not (set_tok or clear):
+    set_theme = st.session_state.pop("_ui_theme_cookie_set", None)
+    if not (set_tok or clear or set_theme):
         return
     if set_tok:
         # ログイン成功トークン＋ユーザーフィンガープリント（app再起動後も自動ログインできるよう両方保存）
@@ -4869,12 +4903,20 @@ def _flush_cookie_js():
               f"{_save_last_js}"
               f"try{{var AA=window.AndroidAuth||P.AndroidAuth||(window.top&&window.top.AndroidAuth);if(AA){{AA.saveAuth({_js_tok});}}}}catch(e){{}}"
               )
-    else:
+    elif clear:
         js = (f"var P=window.parent;"
               f"try{{P.localStorage.removeItem('{LOGIN_COOKIE}');P.localStorage.removeItem('yumiqa_u');P.localStorage.removeItem('yumiqa_fp');}}catch(e){{}}"
               f"try{{P.document.cookie='{LOGIN_COOKIE}=; path=/; max-age=0; SameSite=Lax';}}catch(e){{}}"
               f"try{{var AA=window.AndroidAuth||P.AndroidAuth||(window.top&&window.top.AndroidAuth);if(AA){{AA.clearAuth();}}}}catch(e){{}}"
               )
+    else:
+        js = "var P=window.parent;"
+    if set_theme in THEME_CHOICES:
+        theme_value = {"自動": "auto", "ライト": "light", "ダーク": "dark"}[set_theme]
+        js += (
+            f"try{{var tc='{UI_THEME_COOKIE}='+{json.dumps(theme_value)}+'; path=/; max-age=31536000; SameSite=Lax';"
+            "if(P.location.protocol==='https:'){tc+='; Secure';}P.document.cookie=tc;}catch(e){}"
+        )
     with st.container(key="cookie_sync_slot"):
         components.html(f"<script>{js}</script>", height=0)
 
@@ -4916,6 +4958,7 @@ def _query_fingerprint() -> tuple[str, str]:
 def _complete_login(username: str, guest: bool = False, issue_token: bool = True):
     """ログイン成功時の共通処理。URLパラメータにトークンを保持しリロード時も維持。"""
     user_clean = username.strip().lower()
+    auth_theme = st.session_state.pop("_auth_theme_override", None)
     if issue_token:
         tok = issue_login_token(user_clean, is_guest=guest)
         st.session_state["_cookie_set"] = tok
@@ -4924,7 +4967,8 @@ def _complete_login(username: str, guest: bool = False, issue_token: bool = True
     st.session_state.authenticated = True
     st.session_state.is_guest = guest
     st.session_state.logged_in_user = user_clean
-    st.session_state.ui_theme = load_ui_theme()
+    st.session_state.ui_theme = auth_theme if auth_theme in THEME_CHOICES else load_ui_theme(user_clean)
+    save_ui_theme()
     st.session_state.sb_font_size_choice = load_user_font_size(user_clean)
     st.session_state.font_size_choice = st.session_state.sb_font_size_choice
     for k in ("current_session_id", "messages", "auth_mode", "app_view"):
@@ -4933,6 +4977,15 @@ def _complete_login(username: str, guest: bool = False, issue_token: bool = True
 
 def _set_auth_mode(mode: str):
     st.session_state["auth_mode"] = mode
+
+def _save_auth_ui_theme():
+    theme = st.session_state.get("auth_ui_theme", "自動")
+    if theme not in THEME_CHOICES:
+        st.error("テーマを選び直してください。")
+        return
+    st.session_state["_auth_theme_override"] = theme
+    st.session_state.ui_theme = theme
+    save_ui_theme()
 
 _AUTH_CSS = """
 <style>
@@ -4943,6 +4996,9 @@ _AUTH_CSS = """
     gap: 14px !important; width: auto !important;
 }
 .st-key-auth_top [data-testid="stElementContainer"] { width: auto !important; }
+.st-key-auth_top .st-key-auth_ui_theme {
+    width: 116px !important; min-width: 116px !important; flex: 0 0 116px !important;
+}
 .auth-top-text { font-size: 12px; color: var(--ink-secondary); white-space: nowrap; }
 .st-key-auth_switch_top button {
     min-height: 44px !important; padding: 0 22px !important; border-radius: 12px !important;
@@ -5019,6 +5075,20 @@ html body a#yumiqa-onetap-saved-btn:hover { background: var(--surface-1) !import
     .st-key-auth_top { right: 14px; top: 14px; }
     .auth-top-text { display: none; }
     .st-key-auth_footer { position: static; margin: 26px 0 24px; }
+}
+@media (min-width: 901px) {
+    [data-testid="stMainBlockContainer"]:has(.login-wrap) { padding-top: 24px !important; }
+    .login-wrap { margin: clamp(24px, 5vh, 48px) 0 16px !important; }
+    .st-key-login_card { padding: 20px !important; }
+}
+@media (min-width: 901px) and (max-height: 820px) {
+    [data-testid="stMainBlockContainer"]:has(.login-wrap) { padding-top: 0 !important; }
+    .login-wrap { margin: -8px 0 0 !important; }
+    .st-key-login_card { padding: 8px !important; }
+    .st-key-login_card [data-testid="stTextInputRootElement"] { min-height: 44px !important; }
+    .st-key-login_card div[data-baseweb="input"],
+    .st-key-login_card div[data-baseweb="base-input"] { min-height: 42px !important; }
+    .st-key-auth_footer { margin-top: 12px; margin-bottom: 12px; }
 }
 </style>
 """
@@ -5173,9 +5243,17 @@ def render_login_screen(slot=None):
     mode = st.session_state.get("auth_mode", "login")
     is_login = (mode == "login")
     st.markdown(_AUTH_CSS, unsafe_allow_html=True)
+    st.session_state["auth_ui_theme"] = st.session_state.get("_auth_theme_override", st.session_state.get("ui_theme", "自動"))
 
     # 右上：ログイン⇄新規登録の切り替え
     with st.container(key="auth_top"):
+        st.selectbox(
+            "表示テーマ",
+            THEME_CHOICES,
+            key="auth_ui_theme",
+            on_change=_save_auth_ui_theme,
+            label_visibility="collapsed",
+        )
         st.markdown(
             f'<span class="auth-top-text">{"はじめてご利用ですか？" if is_login else "アカウントをお持ちですか？"}</span>',
             unsafe_allow_html=True,
@@ -5244,7 +5322,8 @@ if "authenticated" not in st.session_state:
         st.session_state.authenticated = True
         st.session_state.is_guest = _auto_guest
         st.session_state.logged_in_user = _auto_user
-        st.session_state.ui_theme = load_ui_theme()
+        st.session_state.ui_theme = load_ui_theme(_auto_user)
+        save_ui_theme()
         st.session_state.sb_font_size_choice = load_user_font_size(_auto_user)
         st.session_state.font_size_choice = st.session_state.sb_font_size_choice
         st.query_params.pop("auth", None)
@@ -5264,7 +5343,8 @@ if "authenticated" not in st.session_state:
             st.session_state.authenticated = True
             st.session_state.is_guest = False
             st.session_state.logged_in_user = _fp_u
-            st.session_state.ui_theme = load_ui_theme()
+            st.session_state.ui_theme = load_ui_theme(_fp_u)
+            save_ui_theme()
             st.session_state.sb_font_size_choice = load_user_font_size(_fp_u)
             st.session_state.font_size_choice = st.session_state.sb_font_size_choice
         elif "auth" in st.query_params or "_kt" in st.query_params:

@@ -6,5 +6,4 @@ enableStaticServing = true
 [browser]
 gatherUsageStats = false
 
-# テーマはアプリ内 CSS で完全制御するため、Streamlit デフォルトに委ねる
-# （ライト/ダーク/自動はサイドバーのラジオボタンで切り替え）
+# テーマはアプリ内 CSS で制御し、ログイン画面と設定画面から切り替える
