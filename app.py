@@ -1,4 +1,5 @@
-﻿import os
+import os
+import math
 import time
 import datetime
 import json
@@ -20,6 +21,10 @@ import streamlit.components.v1 as components
 import plotly.graph_objects as go
 from google import genai
 from google.genai import types
+try:
+    import kyudo_biomechanics as kb
+except Exception:
+    kb = None
 
 def get_asset_base64(filename: str) -> str:
     """assetsディレクトリ内の画像をBase64文字列に変換"""
@@ -301,8 +306,18 @@ st.html("""
         pDoc.head.insertBefore(manifestLink, pDoc.head.firstChild);
 
         pDoc.title = 'YUMIQA｜AI弓道分析';
+        try {
+            pDoc.documentElement.lang = 'ja';
+            pDoc.documentElement.setAttribute('translate', 'no');
+            pDoc.documentElement.classList.add('notranslate');
+            if (pDoc.body) {
+                pDoc.body.setAttribute('translate', 'no');
+                pDoc.body.classList.add('notranslate');
+            }
+        } catch(e) {}
 
         var metaTags = [
+            { name: 'google', content: 'notranslate' },
             { name: 'mobile-web-app-capable', content: 'yes' },
             { name: 'apple-mobile-web-app-capable', content: 'yes' },
             { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
@@ -1907,33 +1922,88 @@ div[data-testid="stPopoverBody"] div[role="alert"] p {
 
 /* ---------- ダークモード時に白背景のまま白文字になって見えなくなる要素の一括対策 ---------- */
 /* 1) ダイアログ（@st.dialog）— Elevation 3 */
-div[data-testid="stDialog"] div[role="dialog"],
-div[role="dialog"] {
+#stFloatingOverlayPortal {
+    z-index: 2147483000 !important;
+}
+div[data-testid="stDialog"] > div,
+div[data-testid="stDialog"] div[role="dialog"] {
     background: var(--surface-2) !important;
+    background-color: var(--surface-2) !important;
     color: var(--ink-primary) !important;
     border: 1px solid var(--border-subtle) !important;
     border-radius: var(--radius-xl) !important;
     box-shadow: var(--shadow-lg) !important;
+    opacity: 1 !important;
 }
 div[data-testid="stPopoverBody"] {
     background: var(--surface-2) !important;
+    background-color: var(--surface-2) !important;
+    color: var(--ink-primary) !important;
     border: 1px solid var(--border-subtle) !important;
     border-radius: var(--radius-lg) !important;
-    box-shadow: var(--shadow-md) !important;
+    box-shadow: var(--shadow-lg) !important;
+    opacity: 1 !important;
+    visibility: visible !important;
 }
-div[role="dialog"] p,
-div[role="dialog"] span,
-div[role="dialog"] li,
-div[role="dialog"] h1, div[role="dialog"] h2, div[role="dialog"] h3, div[role="dialog"] h4,
-div[role="dialog"] label {
+div[data-testid="stMenuButtonBody"] {
+    background: var(--surface-2) !important;
+    background-color: var(--surface-2) !important;
+    color: var(--ink-primary) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--shadow-lg) !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+div[data-testid="stMenuButtonBody"] [role="menu"],
+div[data-testid="stMenuButtonBody"] ul {
+    background: var(--surface-2) !important;
+    background-color: var(--surface-2) !important;
     color: var(--ink-primary) !important;
 }
-div[role="dialog"] .legal-doc-wrap {
+div[data-testid="stMenuButtonBody"] [role="menuitem"],
+div[data-testid="stMenuButtonBody"] [role="menuitem"] * {
+    color: var(--ink-primary) !important;
+}
+div[data-testid="stMenuButtonBody"] [role="menuitem"]:hover,
+div[data-testid="stMenuButtonBody"] [role="menuitem"][data-focused="true"] {
+    background: var(--surface-3) !important;
+}
+div[data-testid="stDialog"] [data-testid="stMarkdownContainer"] p,
+div[data-testid="stDialog"] [data-testid="stMarkdownContainer"] span,
+div[data-testid="stDialog"] [data-testid="stMarkdownContainer"] li,
+div[data-testid="stDialog"] h1, div[data-testid="stDialog"] h2, div[data-testid="stDialog"] h3, div[data-testid="stDialog"] h4,
+div[data-testid="stDialog"] label {
+    color: var(--ink-primary) !important;
+}
+div[data-testid="stDialog"] button[data-testid="stBaseButton-primary"],
+div[data-testid="stDialog"] button[data-testid="stBaseButton-primaryFormSubmit"] {
+    background: var(--shu) !important;
+    background-color: var(--shu) !important;
+    color: var(--on-accent) !important;
+    border: 0 !important;
+}
+div[data-testid="stDialog"] button[data-testid="stBaseButton-primary"] *,
+div[data-testid="stDialog"] button[data-testid="stBaseButton-primary"] [data-testid="stMarkdownContainer"],
+div[data-testid="stDialog"] button[data-testid="stBaseButton-primary"] p,
+div[data-testid="stDialog"] button[data-testid="stBaseButton-primaryFormSubmit"] *,
+div[data-testid="stDialog"] button[data-testid="stBaseButton-primaryFormSubmit"] p {
+    background: transparent !important;
+    background-color: transparent !important;
+    color: var(--on-accent) !important;
+}
+div[data-testid="stDialog"] button[data-testid="stBaseButton-secondary"] *,
+div[data-testid="stDialog"] button[data-testid="stBaseButton-secondary"] [data-testid="stMarkdownContainer"] {
+    background: transparent !important;
+    background-color: transparent !important;
+    color: var(--ink-primary) !important;
+}
+div[data-testid="stDialog"] .legal-doc-wrap {
     font-size: 14.5px;
     line-height: 1.85;
     padding: 4px 6px 12px;
 }
-div[role="dialog"] h3 {
+div[data-testid="stDialog"] h3 {
     font-size: 16px !important;
     font-weight: 700 !important;
     margin-top: 20px !important;
@@ -1941,11 +2011,11 @@ div[role="dialog"] h3 {
     padding-left: 10px !important;
     border-left: 3.5px solid var(--shu) !important;
 }
-div[role="dialog"] ul, div[role="dialog"] ol {
+div[data-testid="stDialog"] ul, div[data-testid="stDialog"] ol {
     padding-left: 20px !important;
     margin-bottom: 10px !important;
 }
-div[role="dialog"] li {
+div[data-testid="stDialog"] li {
     margin-bottom: 6px !important;
 }
 
@@ -1958,38 +2028,38 @@ div[data-testid="stDialog"] {
     z-index: 2147483500 !important;
 }
 /* 中の入れ子コンテナ（st.container(height=...) 等）が暗い背景を引き継がないようにする */
-div[role="dialog"] [data-testid="stVerticalBlock"],
-div[role="dialog"] [data-testid="stVerticalBlockBorderWrapper"],
-div[role="dialog"] [data-testid="stElementContainer"],
-div[role="dialog"] [data-testid="stMarkdownContainer"],
-div[role="dialog"] [data-testid="stMarkdown"],
-div[role="dialog"] .legal-doc-wrap {
+div[data-testid="stDialog"] [data-testid="stVerticalBlock"],
+div[data-testid="stDialog"] [data-testid="stVerticalBlockBorderWrapper"],
+div[data-testid="stDialog"] [data-testid="stElementContainer"],
+div[data-testid="stDialog"] [data-testid="stMarkdownContainer"],
+div[data-testid="stDialog"] [data-testid="stMarkdown"],
+div[data-testid="stDialog"] .legal-doc-wrap {
     background: transparent !important;
     color: var(--ink-primary) !important;
 }
 /* **太字** / 斜体 / リンク / コード / 表 / 引用 などの色が Streamlit 既定色（OS がダークだと白）のままにならないように */
-div[role="dialog"] .legal-doc-wrap,
-div[role="dialog"] .legal-doc-wrap * {
+div[data-testid="stDialog"] .legal-doc-wrap,
+div[data-testid="stDialog"] .legal-doc-wrap * {
     color: var(--ink-primary) !important;
 }
-div[role="dialog"] .legal-doc-wrap a { color: var(--link) !important; text-decoration: underline; }
-div[role="dialog"] .legal-doc-wrap code {
+div[data-testid="stDialog"] .legal-doc-wrap a { color: var(--link) !important; text-decoration: underline; }
+div[data-testid="stDialog"] .legal-doc-wrap code {
     background: var(--surface-3) !important; color: var(--ink-primary) !important;
 }
-div[role="dialog"] .legal-doc-wrap blockquote { border-left: 3px solid var(--border-strong) !important; }
-div[role="dialog"] .legal-doc-wrap th,
-div[role="dialog"] .legal-doc-wrap td { border-color: var(--border-subtle) !important; }
-div[role="dialog"] .legal-doc-wrap hr { border-color: var(--border-subtle) !important; }
+div[data-testid="stDialog"] .legal-doc-wrap blockquote { border-left: 3px solid var(--border-strong) !important; }
+div[data-testid="stDialog"] .legal-doc-wrap th,
+div[data-testid="stDialog"] .legal-doc-wrap td { border-color: var(--border-subtle) !important; }
+div[data-testid="stDialog"] .legal-doc-wrap hr { border-color: var(--border-subtle) !important; }
 /* ダイアログのタイトル・閉じるボタン */
-div[role="dialog"] [data-testid="stDialogTitle"],
-div[role="dialog"] header,
-div[role="dialog"] header * { color: var(--ink-primary) !important; background: transparent !important; }
-div[role="dialog"] button[aria-label="Close"] { color: var(--ink-primary) !important; }
-div[role="dialog"] button[aria-label="Close"] svg { fill: var(--ink-primary) !important; }
+div[data-testid="stDialog"] [data-testid="stDialogTitle"],
+div[data-testid="stDialog"] header,
+div[data-testid="stDialog"] header * { color: var(--ink-primary) !important; background: transparent !important; }
+div[data-testid="stDialog"] button[aria-label="Close"] { color: var(--ink-primary) !important; }
+div[data-testid="stDialog"] button[aria-label="Close"] svg { fill: var(--ink-primary) !important; }
 
-/* ダイアログ表示中にポップオーバーが前面に残らないよう非表示にする */
-body:has(div[role="dialog"]) div[data-baseweb="popover"]:has(div[data-testid="stPopoverBody"]),
-body:has(div[role="dialog"]) div[data-testid="stPopoverBody"] {
+/* モーダルダイアログ（stDialog）表示中のみ背後のポップオーバーを非表示にする（※stPopoverBody 自身の role="dialog" には反応させない） */
+body:has(div[data-testid="stDialog"]) div[data-baseweb="popover"]:has(div[data-testid="stPopoverBody"]),
+body:has(div[data-testid="stDialog"]) div[data-testid="stPopoverBody"] {
     visibility: hidden !important;
     pointer-events: none !important;
 }
@@ -2118,51 +2188,71 @@ section[data-testid="stSidebar"] [data-testid="stPopoverButton"] > div { justify
 /* キャプション（補足文）は控えめな大きさに */
 [data-testid="stCaptionContainer"] p, [data-testid="stCaptionContainer"] { font-size: 13px !important; color: var(--ink-muted) !important; line-height: 1.6 !important; }
 
-/* サイドバー最下部のアカウントボタン（アカウント＋設定・射手カルテを統合） */
-section[data-testid="stSidebar"] .st-key-sb_account {
-    margin-top: auto !important; position: sticky !important; bottom: 0 !important; z-index: 50 !important;
-    background: var(--surface-1) !important;
-    padding: 8px 0 calc(4px + env(safe-area-inset-bottom, 0px)) !important;
-    border-top: 1px solid var(--border-hairline);
-}
-/* アカウント欄を常にサイドバー最下部に固定：サイドバー全体を画面の高さに収め、履歴部分だけをスクロールさせる */
+/* サイドバー最下部のアカウントバー（常に画面の一番下に固定・上の履歴のみスクロール） */
+section[data-testid="stSidebar"] > div,
 section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
-    height: 100% !important;
+    height: 100dvh !important;
     max-height: 100dvh !important;
+    display: flex !important;
+    flex-direction: column !important;
     overflow: hidden !important;
+    padding-bottom: 0 !important;
 }
 section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] { flex: 0 0 auto !important; }
 section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
-    flex: 1 1 auto !important;
+    flex: 1 1 0% !important;
     min-height: 0 !important;
     overflow-y: auto !important;
+    overflow-x: hidden !important;
     overscroll-behavior: contain;
     display: flex !important;
     flex-direction: column !important;
-    padding-bottom: 0 !important;   /* Streamlit標準の下余白が、固定したアカウント欄の下に隙間を作るため0にする */
+    padding-bottom: 0 !important;   /* Streamlit標準の下余白を0にして最下端に密着 */
 }
-section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div {
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div,
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] div:has(> [data-testid="stVerticalBlock"] .st-key-sb_account),
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"]:has(.st-key-sb_account) {
     flex: 1 0 auto !important;
     display: flex !important;
     flex-direction: column !important;
 }
-section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div > [data-testid="stVerticalBlock"] {
-    flex: 1 0 auto !important;
-    min-height: 0 !important;
+section[data-testid="stSidebar"] [data-testid="stVerticalBlock"]:has(.st-key-sb_account) > div:has(.st-key-sb_account),
+section[data-testid="stSidebar"] .st-key-sb_account {
+    margin-top: auto !important;
+    position: sticky !important;
+    bottom: 0 !important;
+    z-index: 60 !important;
+    background: var(--surface-1) !important;
+    flex-shrink: 0 !important;
+    width: 100% !important;
 }
-section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopoverButton"] { min-height: 44px !important; font-weight: 600 !important; }
-section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopoverButton"] > div { justify-content: flex-start !important; }
+section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopoverButton"],
+section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopover"] button { min-height: 50px !important; font-weight: 600 !important; }
+section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopoverButton"] > div,
+section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopover"] button > div { justify-content: flex-start !important; }
 
-/* 不可視スクリプト・iframe（Cookie/localStorage保存用）を完全不可視・DOM外に隔離 */
+/* 不可視スクリプト・iframe（Cookie/localStorage保存用・右クリックJS用）を完全不可視・DOM外に隔離 */
 .st-key-cookie_sync_slot,
 .st-key-cookie_sync_slot *,
-iframe[height="0"], iframe[height="1"],
+.st-key-sb_ctx_iframe_slot,
+.st-key-sb_ctx_iframe_slot *,
+iframe[height="0"], iframe[height="1"], iframe[height="0px"], iframe[height="1px"],
 div[data-testid="stCustomComponentV1"]:has(iframe[height="0"]),
 div[data-testid="stCustomComponentV1"]:has(iframe[height="1"]),
+div[data-testid="stCustomComponentV1"]:has(iframe[height="0px"]),
+div[data-testid="stCustomComponentV1"]:has(iframe[height="1px"]),
+div[data-testid="stElementContainer"]:has(iframe[height="0"]),
+div[data-testid="stElementContainer"]:has(iframe[height="1"]),
+div[data-testid="stElementContainer"]:has(iframe[height="0px"]),
+div[data-testid="stElementContainer"]:has(iframe[height="1px"]),
 div[data-testid="stVerticalBlock"] > div:has(iframe[height="0"]),
 div[data-testid="stVerticalBlock"] > div:has(iframe[height="1"]),
+div[data-testid="stVerticalBlock"] > div:has(iframe[height="0px"]),
+div[data-testid="stVerticalBlock"] > div:has(iframe[height="1px"]),
 .element-container:has(iframe[height="0"]),
-.element-container:has(iframe[height="1"]) {
+.element-container:has(iframe[height="1"]),
+.element-container:has(iframe[height="0px"]),
+.element-container:has(iframe[height="1px"]) {
     position: fixed !important;
     top: -9999px !important;
     left: -9999px !important;
@@ -2454,13 +2544,108 @@ section[data-testid="stSidebar"] .st-key-hist_show_less button:hover { backgroun
 section[data-testid="stSidebar"] .st-key-hist_show_more button p,
 section[data-testid="stSidebar"] .st-key-hist_show_less button p { font-size: 11.5px !important; }
 
-/* 最下部の設定行：上に1pxの区切り線 */
+/* 最下部のアカウントバー：上に1pxの区切り線・サイドバー下端にピタッと固定 */
 section[data-testid="stSidebar"] .st-key-sb_account {
     border-top: 1px solid var(--border-hairline) !important;
-    padding: 14px 0 18px !important;
+    background: var(--surface-1) !important;
+    margin-left: -16px !important;
+    margin-right: -16px !important;
+    width: calc(100% + 32px) !important;
+    padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    box-sizing: border-box !important;
 }
-section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopoverButton"] { min-height: 44px !important; font-weight: 500 !important; }
-section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopoverButton"] [data-testid="stMarkdownContainer"] p { font-weight: 500 !important; }
+section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopoverButton"],
+section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopover"] button {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    min-height: 50px !important;
+    font-weight: 500 !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 12px !important;
+    padding: 6px 10px !important;
+    justify-content: flex-start !important;
+    box-shadow: none !important;
+}
+section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopoverButton"]:hover,
+section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopover"] button:hover {
+    background: var(--surface-3) !important;
+}
+section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopoverButton"] [data-testid="stMarkdownContainer"] p,
+section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopover"] button p {
+    font-weight: 500 !important;
+    color: var(--ink-primary) !important;
+}
+.sb-acc-sep {
+    height: 1px;
+    background: var(--border-hairline);
+    margin: 6px 4px;
+}
+/* アカウントメニューポップオーバー（ChatGPT風の縦メニューリスト） */
+div[data-testid="stPopoverBody"]:has(.sb-acc-head) {
+    min-width: 248px !important;
+    padding: 10px !important;
+    border-radius: 16px !important;
+}
+.sb-acc-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px 10px;
+}
+.sb-acc-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 9999px;
+    background: var(--shu);
+    color: var(--on-accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+.sb-acc-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    line-height: 1.25;
+}
+.sb-acc-sub {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    line-height: 1.3;
+}
+div[data-testid="stPopoverBody"]:has(.sb-acc-head) .stButton > button {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    border-radius: 10px !important;
+    justify-content: flex-start !important;
+    min-height: 38px !important;
+    padding: 0 10px !important;
+    color: var(--ink-primary) !important;
+}
+div[data-testid="stPopoverBody"]:has(.sb-acc-head) .stButton > button:hover {
+    background: var(--surface-3) !important;
+}
+div[data-testid="stPopoverBody"]:has(.sb-acc-head) .stButton > button > div {
+    justify-content: flex-start !important;
+}
+div[data-testid="stPopoverBody"]:has(.sb-acc-head) .stButton > button p {
+    font-size: 13.5px !important;
+    font-weight: 500 !important;
+    color: var(--ink-primary) !important;
+}
+div[data-testid="stPopoverBody"]:has(.sb-acc-head) .st-key-acc_menu_logout button p,
+div[data-testid="stPopoverBody"]:has(.sb-acc-head) .st-key-acc_menu_logout button [data-testid="stIconMaterial"] {
+    color: var(--accent-red) !important;
+}
+div[data-testid="stPopoverBody"]:has(.sb-acc-head) hr {
+    margin: 6px 0 !important;
+}
 
 /* ---------- 2. メイン領域 ---------- */
 [data-testid="stMainBlockContainer"] {
@@ -2801,16 +2986,22 @@ label[data-testid="stRadioOption"][data-selected="true"] > div > div:first-child
 /* ポップオーバー／ダイアログ（設定・カルテ）：角丸16px・Hairline枠 */
 div[data-testid="stPopoverBody"] {
     background: var(--surface-2) !important;
+    background-color: var(--surface-2) !important;
     border: 1px solid var(--border-hairline) !important;
     border-radius: 16px !important;
     box-shadow: var(--shadow-lg) !important;
     padding: 20px 22px !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+div[data-testid="stPopoverBody"] .stButton > button {
+    opacity: 1 !important;
 }
 div[data-testid="stPopoverBody"] [data-testid="stMarkdownContainer"] p strong {
     font-size: 15px !important; font-weight: 600 !important; color: var(--ink-primary) !important;
 }
 div[data-testid="stPopoverBody"] hr, div[data-testid="stPopoverBody"] [data-testid="stDivider"] hr { border-color: var(--border-hairline) !important; }
-div[role="dialog"] { border-radius: 16px !important; }
+div[data-testid="stDialog"] div[role="dialog"], div[data-testid="stDialog"] > div { border-radius: 16px !important; }
 div[data-testid="stExpander"] {
     background: var(--surface-2) !important; border: 1px solid var(--border-hairline) !important; border-radius: 16px !important;
 }
@@ -3234,13 +3425,17 @@ COMMON_INSTRUCTION = (
     "4. 【弓道用語に読み仮名（ふりがな）を絶対に付けない】\n"
     "   角見、胴造り、丹田、射法八節、離れ、会、弓手、馬手、などの弓道用語に「（かくみ）」「（どうづくり）」のような読み仮名を付けることは禁止です。\n"
     "   ユーザーは弓道の知識がある射手なので、読み仮名は不要です。漢字だけで表記してください。\n"
-    "5. 【常にブラウザ検索で裏取りし、信ぴょう性を担保すること（使い回し禁止）】\n"
-    "   回答を作成する際は、内蔵データベースだけに頼らず**必ず Google 検索ツール（Web調査）で J-STAGE・CiNii・大学紀要・公的学術機関の最新論文や正確な書誌情報を調査・裏取り**してから答えてください。\n"
-    "   その上で、回答の末尾に「📚 参考・引用元（学術論文）：」を付ける際は、毎回同じ論文を使い回さず、**今回の説明の根拠として直接参照・裏取りできた査読論文だけ**を厳選して記載してください。\n"
-    "   - 話題と無関係な論文まで羅列しないでください（1〜2本で十分です。たとえば手の内の話なら手の内研究のみ、早気・もたれなら神経筋研究のみ、重心なら床反力研究のみ）。\n"
-    "   - 著者名・発行年・論文タイトル・掲載誌名・巻号を正確に明記してください。\n"
-    "   - もし今回の質問内容に直接対応する査読論文が調査しても見当たらない場合は、無関係な論文を当てはめず「📚 参考・引用元：本回答に直接該当する査読論文は見当たらず（弓道一般論に基づく助言）」と正直に記載してください。\n"
-    "   - 『弓道教本』は載せず、実在確認できない架空の論文名・著者名・URLも絶対に作らないでください。\n"
+    "5. 【常に学術論文・ブラウザ検索で裏取りし、実在ソースを根拠にすること（捏造・使い回し禁止）】\n"
+    "   回答を作成する際は、必ずシステムが今回ユーザーの入力ごとに J-STAGE・CiNii・Google検索（Web調査）で取得した学術論文・Webページおよび蓄積学習知見を最優先で読み込み、さらに必要に応じて Google 検索ツールで追加裏取りを行ってから回答を生成してください。\n"
+    "   - 本文中では、今回の質問に直接関係する査読論文（著者名・年・研究内容）やWeb情報の根拠を自然に引用して説明してください。\n"
+    "   - 話題と無関係な論文まで羅列しないでください。実在確認できない架空の論文名・著者名・URLも絶対に作らないでください。\n"
+    "   - 『弓道教本』は出典リストに載せないでください。\n"
+    "   - 回答末尾の「📚 調査・引用した学術論文・Webソース」リンク一覧（出典表記）はシステムが実在確認済み書誌・URLから自動付与するため、モデル側で末尾に重複した参考文献リストや架空URLを書き足さないでください。\n"
+    "6. 【著作権法（第30条の4・第32条）厳守ルール：コピー禁止・主従関係・図表転載禁止】\n"
+    "   - 論文やWeb記事の文章・要旨をそのまま長くコピー／抜粋したり、論文の内容が主役になるような全文・長文転載（データベース代替となる出力）は絶対にしないでください。\n"
+    "   - 原則として、論文に示された弓道のメカニズム・実験データ・事実・知見を、必ずあなた自身の言葉で噛み砕いて解説してください（AIの解説が「主」、論文根拠が「従」）。\n"
+    "   - 表現上どうしても原文の一部を直接引用する必要がある場合のみ、必要最小限の短い一文にとどめ、必ず「　」または『　』で明確に括って引用してください。\n"
+    "   - 論文の図表・写真・スキャン画像や、国立国会図書館デジタルコレクション等の画像データを転載・再配布・出力しないでください（テキストベースの知見活用と書誌・URL出典の明記に留めること）。\n"
 )
 
 
@@ -3584,6 +3779,8 @@ def sync_user_cloud_data(username: str, force: bool = False):
 
 # ==================== 解答・解析改善用の匿名学習ログ蓄積 ====================
 LEARNING_LOGS_FILE = os.path.join(os.path.dirname(__file__), "data", "learning_logs.json")
+LEARNED_RESEARCH_FILE = os.path.join(os.path.dirname(__file__), "data", "learned_research.json")
+LEARNED_VIDEO_FILE = os.path.join(os.path.dirname(__file__), "data", "learned_video_analyses.json")
 
 def _load_local_learning_logs() -> list[dict]:
     if not os.path.exists(LEARNING_LOGS_FILE):
@@ -3612,12 +3809,14 @@ def save_learning_log(
     posture_3d: dict = None,
     feedback: str = "",
     feedback_note: str = "",
+    sources: list = None,
+    search_queries: list = None,
 ):
     """解答・解析の品質向上のための匿名統計ログを蓄積（動画や個人情報は保存しない）"""
     if not log_id:
         return
     now_str = time.strftime("%Y-%m-%d %H:%M")
-    row = {
+    sb_row = {
         "log_id": log_id,
         "created_at": now_str,
         "mode": mode,
@@ -3628,6 +3827,11 @@ def save_learning_log(
         "feedback": feedback,
         "feedback_note": (feedback_note or "").strip()[:200],
     }
+    row = dict(sb_row)
+    if sources:
+        row["sources"] = sources[:10]
+    if search_queries:
+        row["search_queries"] = [str(q).strip() for q in search_queries if str(q).strip()][:8]
     logs = _load_local_learning_logs()
     logs = [r for r in logs if r.get("log_id") != log_id]
     logs.append(row)
@@ -3637,7 +3841,7 @@ def save_learning_log(
         res = _sb_request(
             "POST",
             "yumiqa_learning_logs?on_conflict=log_id",
-            body=row,
+            body=sb_row,
             extra_headers={"Prefer": "resolution=merge-duplicates,return=representation"},
         )
         # 専用テーブルが未作成またはRLSで拒否された場合は、稼働中の yumiqa_user_data へ確実にフォールバック保存
@@ -3726,6 +3930,205 @@ def update_learning_feedback(log_id: str, feedback: str, feedback_note: str = ""
         pass
     return cloud_ok
 
+
+USER_FEEDBACK_INBOX_FILE = os.path.join(os.path.dirname(__file__), "logs", "user_feedback_inbox.json")
+USER_FEEDBACK_MD_FILE = os.path.join(os.path.dirname(__file__), "logs", "user_feedback_inbox.md")
+
+
+def _get_secret_or_env(key: str) -> str:
+    try:
+        val = str(st.secrets.get(key, "") or "").strip()
+        if val:
+            return val
+    except Exception:
+        pass
+    return str(os.environ.get(key, "") or "").strip()
+
+
+def _is_feedback_admin(username: str) -> bool:
+    if st.session_state.get("_admin_feedback_unlocked") is True:
+        return True
+    u = (username or "").strip().lower()
+    if not u:
+        return False
+    raw_admins = _get_secret_or_env("ADMIN_USERNAMES")
+    if not raw_admins:
+        return False
+    admin_set = {a.strip().lower() for a in raw_admins.split(",") if a.strip()}
+    return u in admin_set
+
+
+def _write_user_feedback_markdown(entries: list[dict]) -> None:
+    os.makedirs(os.path.dirname(USER_FEEDBACK_MD_FILE), exist_ok=True)
+    lines = [
+        "# YUMIQA ユーザーフィードバック受信箱",
+        "",
+        f"最終更新: {time.strftime('%Y-%m-%d %H:%M:%S')}（全 {len(entries)} 件）",
+        "",
+    ]
+    for e in entries[:200]:
+        lines.append(f"## [{e.get('category', 'その他')}] {e.get('created_at', '')} — `{e.get('username', 'guest')}`")
+        if e.get("contact"):
+            lines.append(f"- 連絡先: {e.get('contact')}")
+        lines.append(f"- 環境: {e.get('app_env', 'local')} / ID: `{e.get('id', '')}`")
+        lines.append("")
+        lines.append(str(e.get("message", "")))
+        lines.append("")
+        lines.append("---")
+        lines.append("")
+    with open(USER_FEEDBACK_MD_FILE, "w", encoding="utf-8") as fp:
+        fp.write("\n".join(lines))
+
+
+def submit_user_feedback(username: str, category: str, message: str, contact: str = "") -> dict[str, Any]:
+    """ユーザーからのフィードバックをローカル・Supabase・通知先（任意設定）へ送信する"""
+    import uuid
+    import smtplib
+    from email.message import EmailMessage
+
+    clean_msg = (message or "").strip()[:2000]
+    clean_contact = (contact or "").strip()[:120]
+    fb_id = f"fb_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+    entry: dict[str, Any] = {
+        "id": fb_id,
+        "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "username": (username or "").strip() or "guest",
+        "category": (category or "その他").strip(),
+        "message": clean_msg,
+        "contact": clean_contact,
+        "app_env": "cloud" if is_supabase_enabled() else "local",
+    }
+
+    # 1) ローカルJSON & Markdown 保存
+    local_ok = False
+    try:
+        existing: list[dict] = []
+        if os.path.exists(USER_FEEDBACK_INBOX_FILE):
+            with open(USER_FEEDBACK_INBOX_FILE, "r", encoding="utf-8") as fp:
+                loaded = json.load(fp)
+            if isinstance(loaded, list):
+                existing = loaded
+        updated = [entry] + [r for r in existing if isinstance(r, dict) and r.get("id") != fb_id]
+        updated = updated[:500]
+        _write_json_atomically(USER_FEEDBACK_INBOX_FILE, updated)
+        _write_user_feedback_markdown(updated)
+        local_ok = True
+    except Exception:
+        pass
+
+    # 2) Supabase クラウド保存
+    cloud_ok = False
+    if is_supabase_enabled():
+        try:
+            cloud_ok = bool(_sb_upsert_user_data(
+                "__developer_inbox__",
+                "user_feedback",
+                fb_id,
+                entry,
+                updated_at=entry["created_at"],
+            ))
+        except Exception:
+            pass
+
+    # 3) Webhook 通知（FEEDBACK_WEBHOOK_URL 設定時）
+    webhook_ok = False
+    webhook_url = _get_secret_or_env("FEEDBACK_WEBHOOK_URL")
+    if webhook_url:
+        try:
+            parsed = urllib.parse.urlparse(webhook_url)
+            if parsed.scheme == "https" and parsed.netloc:
+                text = (
+                    f"📩 **YUMIQA フィードバック受信**\n"
+                    f"- 種別: {entry['category']}\n"
+                    f"- ユーザー: {entry['username']}\n"
+                    f"- 連絡先: {entry['contact'] or 'なし'}\n"
+                    f"- 内容:\n{entry['message']}"
+                )
+                req = urllib.request.Request(
+                    webhook_url,
+                    data=json.dumps({"content": text, "text": text}).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "User-Agent": "YUMIQA-Feedback/1.0"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    webhook_ok = 200 <= getattr(resp, "status", 200) < 300
+        except Exception:
+            pass
+
+    # 4) SMTP メール通知（FEEDBACK_NOTIFY_EMAIL + SMTP_* 設定時）
+    email_ok = False
+    notify_to = _get_secret_or_env("FEEDBACK_NOTIFY_EMAIL")
+    smtp_host = _get_secret_or_env("SMTP_HOST")
+    smtp_user = _get_secret_or_env("SMTP_USER")
+    smtp_pass = _get_secret_or_env("SMTP_PASS")
+    if notify_to and smtp_host and smtp_user and smtp_pass:
+        try:
+            smtp_port = int(_get_secret_or_env("SMTP_PORT") or "465")
+            msg_obj = EmailMessage()
+            msg_obj["Subject"] = f"[YUMIQA フィードバック] {entry['category']} ({entry['username']})"
+            msg_obj["From"] = smtp_user
+            msg_obj["To"] = notify_to
+            msg_obj.set_content(
+                f"日時: {entry['created_at']}\n"
+                f"ユーザー: {entry['username']}\n"
+                f"種別: {entry['category']}\n"
+                f"連絡先: {entry['contact'] or 'なし'}\n\n"
+                f"{entry['message']}\n"
+            )
+            if smtp_port == 465:
+                with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=6) as srv:
+                    srv.login(smtp_user, smtp_pass)
+                    srv.send_message(msg_obj)
+            else:
+                with smtplib.SMTP(smtp_host, smtp_port, timeout=6) as srv:
+                    srv.starttls()
+                    srv.login(smtp_user, smtp_pass)
+                    srv.send_message(msg_obj)
+            email_ok = True
+        except Exception:
+            pass
+
+    return {
+        "ok": local_ok or cloud_ok or webhook_ok or email_ok,
+        "local": local_ok,
+        "cloud": cloud_ok,
+        "webhook": webhook_ok,
+        "email": email_ok,
+        "id": fb_id,
+    }
+
+
+def load_user_feedback_inbox(limit: int = 100) -> list[dict]:
+    """開発者用：ローカルおよびSupabaseからユーザーフィードバック一覧を取得する"""
+    merged: dict[str, dict] = {}
+    try:
+        if os.path.exists(USER_FEEDBACK_INBOX_FILE):
+            with open(USER_FEEDBACK_INBOX_FILE, "r", encoding="utf-8") as fp:
+                loaded = json.load(fp)
+            if isinstance(loaded, list):
+                for r in loaded:
+                    if isinstance(r, dict) and r.get("id"):
+                        merged[str(r["id"])] = r
+    except Exception:
+        pass
+    if is_supabase_enabled():
+        try:
+            ukey = urllib.parse.quote(user_data_key("__developer_inbox__"), safe="")
+            rows = _sb_request(
+                "GET",
+                f"yumiqa_user_data?username=eq.{ukey}&category=eq.user_feedback&order=updated_at.desc&limit={max(10, min(limit, 200))}&select=payload",
+            )
+            if isinstance(rows, list):
+                for row in rows:
+                    p = row.get("payload") if isinstance(row, dict) else None
+                    if isinstance(p, dict) and p.get("id"):
+                        merged[str(p["id"])] = p
+        except Exception:
+            pass
+    items = list(merged.values())
+    items.sort(key=lambda x: str(x.get("created_at", "")), reverse=True)
+    return items[:limit]
+
 def build_learning_feedback_hint() -> str:
     """蓄積された過去のフィードバック傾向（👎の改善要望・不評傾向と👍の高評価傾向）を常に回答生成ヒントとして返す"""
     bad_notes = []
@@ -3805,6 +4208,785 @@ def build_learning_feedback_hint() -> str:
     return "\n【過去の射手フィードバックからの継続学習（常に反映すること）】\n" + "\n".join(parts) + "\n"
 
 
+_KYUDO_DOMAIN_KEYWORDS = [
+    "早気", "もたれ", "離れ", "引分け", "打起し", "足踏み", "胴造り", "弓構え", "残心",
+    "手の内", "角見", "押手", "妻手", "勝手", "矢所", "矢飛び", "狙い", "呼吸", "丹田",
+    "三重十文字", "五重十文字", "素引き", "巻藁", "的前", "緊張", "イップス", "ジストニア",
+    "筋電図", "重心", "床反力", "肩甲骨", "僧帽筋", "広背筋", "和弓", "弓返り", "的中",
+    "口割", "頬付け", "胸弦", "矢束", "弓力", "座屈", "射法八節", "体配", "礼法",
+    "審査", "会", "肘", "手首", "肩", "腰", "姿勢", "骨格", "筋肉", "メンタル",
+]
+_STOP_QUERY_TERMS = {
+    "弓道", "こと", "もの", "ため", "よう", "それ", "これ", "あれ", "どれ", "ところ",
+    "質問", "相談", "回答", "アドバイス", "教え", "方法", "理由", "原因", "改善",
+    "対策", "最近", "今日", "自分", "場合", "とき", "感じ", "気持", "お願い",
+    "絶対", "本当", "実際", "具体的", "普通", "大切", "重要", "注意", "禁止",
+}
+_PAPER_RELEVANCE_TERMS = (
+    "弓道", "和弓", "弓", "武道", "射", "矢", "離れ", "早気", "もたれ", "手の内",
+    "角見", "スポーツ", "体育", "運動", "筋電", "重心", "床反力", "姿勢", "骨格",
+    "ジストニア", "イップス", "メンタルトレーニング", "kyudo", "archery", "budo",
+)
+
+
+def _extract_kyudo_search_terms(query_text: str) -> tuple[str, list[str], str]:
+    """ユーザー入力から弓道・生体力学の検索キーワードと検索クエリを抽出する"""
+    text = re.sub(r"\s+", " ", (query_text or "").strip())
+    found = []
+    for kw in _KYUDO_DOMAIN_KEYWORDS:
+        if kw in text and kw not in found:
+            found.append(kw)
+        if len(found) >= 3:
+            break
+
+    if len(found) < 3:
+        for tok in re.findall(r"[一-龥々ヶァ-ヶー]{2,10}", text):
+            if tok in _STOP_QUERY_TERMS or tok in found:
+                continue
+            found.append(tok)
+            if len(found) >= 3:
+                break
+
+    if not found:
+        for tok in re.findall(r"[A-Za-z]{3,20}", text):
+            low = tok.lower()
+            if low not in {"kyudo", "the", "and", "for", "with"} and low not in found:
+                found.append(tok)
+            if len(found) >= 2:
+                break
+
+    if found:
+        primary = "弓道 " + " ".join(found[:2])
+        fallback = "弓道 " + found[0]
+    else:
+        primary = "弓道 射技 生体力学"
+        fallback = "弓道 科学"
+    return primary, found, fallback
+
+
+def _strip_cdata(text: str) -> str:
+    s = (text or "").strip()
+    s = re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", s, flags=re.DOTALL)
+    return html.unescape(re.sub(r"\s+", " ", s)).strip()
+
+
+def _extract_xml_tag(block: str, tag: str) -> str:
+    m = re.search(rf"<{re.escape(tag)}(?:\s[^>]*)?>(.*?)</{re.escape(tag)}>", block, re.DOTALL)
+    return _strip_cdata(m.group(1)) if m else ""
+
+
+def _search_jstage_papers(query: str, limit: int = 3) -> list[dict]:
+    """J-STAGE 公開検索APIから弓道関連の実在査読論文とURLを取得する"""
+    q = (query or "").strip()
+    if not q:
+        return []
+    api_url = f"https://api.jstage.jst.go.jp/searchapi/do?service=3&text={urllib.parse.quote(q)}&count={max(1, min(limit, 5))}"
+    try:
+        req = urllib.request.Request(api_url, headers={"User-Agent": "YUMIQA-KyudoAI/1.0"})
+        with urllib.request.urlopen(req, timeout=4) as resp:  # nosec B310 – https:// 固定URL
+            xml_text = resp.read().decode("utf-8", "ignore")
+    except Exception:
+        return []
+
+    results = []
+    for entry_m in re.finditer(r"<entry>(.*?)</entry>", xml_text, re.DOTALL):
+        entry = entry_m.group(1)
+        title_block = _extract_xml_tag(entry, "article_title")
+        title = _extract_xml_tag(title_block, "ja") or _extract_xml_tag(title_block, "en") or _extract_xml_tag(entry, "title")
+        link_block = _extract_xml_tag(entry, "article_link")
+        url = _extract_xml_tag(link_block, "ja") or _extract_xml_tag(link_block, "en")
+        if not url:
+            lm = re.search(r'<link[^>]+href="([^"]+)"', entry)
+            url = html.unescape(lm.group(1)).strip() if lm else ""
+        if not title or not url.startswith("https://"):
+            continue
+
+        author_block = _extract_xml_tag(entry, "author")
+        ja_auth_block = _extract_xml_tag(author_block, "ja") or _extract_xml_tag(author_block, "en") or author_block
+        authors = [_strip_cdata(a) for a in re.findall(r"<name>(.*?)</name>", ja_auth_block, re.DOTALL) if _strip_cdata(a)]
+        mat_block = _extract_xml_tag(entry, "material_title")
+        journal = _extract_xml_tag(mat_block, "ja") or _extract_xml_tag(mat_block, "en")
+        year = _extract_xml_tag(entry, "pubyear")
+        results.append({
+            "title": title,
+            "authors": authors[:4],
+            "journal": journal,
+            "year": year,
+            "url": url,
+            "source_type": "J-STAGE",
+        })
+        if len(results) >= limit:
+            break
+    return results
+
+
+def _search_cinii_papers(query: str, limit: int = 3) -> list[dict]:
+    """CiNii Research OpenSearch API から実在学術論文とURLを取得する"""
+    q = (query or "").strip()
+    if not q:
+        return []
+    api_url = f"https://cir.nii.ac.jp/opensearch/articles?q={urllib.parse.quote(q)}&count={max(1, min(limit, 5))}&format=json"
+    try:
+        req = urllib.request.Request(api_url, headers={"User-Agent": "YUMIQA-KyudoAI/1.0"})
+        with urllib.request.urlopen(req, timeout=4) as resp:  # nosec B310 – https:// 固定URL
+            data = json.loads(resp.read().decode("utf-8", "ignore"))
+    except Exception:
+        return []
+
+    results = []
+    for item in (data.get("items") or []):
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        url = str(item.get("@id") or "").strip()
+        if not title or not url.startswith(("https://", "http://")):
+            continue
+        creators = item.get("dc:creator") or []
+        if isinstance(creators, str):
+            creators = [creators]
+        authors = [str(a).strip() for a in creators if str(a).strip()][:4]
+        journal = str(item.get("prism:publicationName") or "").strip()
+        year = str(item.get("prism:publicationDate") or "").strip()
+        results.append({
+            "title": title,
+            "authors": authors,
+            "journal": journal,
+            "year": year,
+            "url": url,
+            "source_type": "CiNii",
+        })
+        if len(results) >= limit:
+            break
+    return results
+
+
+def _collect_grounding_from_response(resp_obj, seen_urls: set, web_sources: list, search_queries: list) -> None:
+    """Gemini の単一応答またはストリームチャンクから検索クエリと実在 Web URL を取りこぼしなく収集する"""
+    if resp_obj is None:
+        return
+    try:
+        candidates = getattr(resp_obj, "candidates", None) or []
+        for cand in candidates:
+            meta = getattr(cand, "grounding_metadata", None)
+            if not meta:
+                continue
+            for q in (getattr(meta, "web_search_queries", None) or []):
+                qs = str(q or "").strip()
+                if qs and qs not in search_queries:
+                    search_queries.append(qs)
+            for ch in (getattr(meta, "grounding_chunks", None) or []):
+                web = getattr(ch, "web", None)
+                if not web:
+                    continue
+                uri = (getattr(web, "uri", None) or "").strip()
+                title = (getattr(web, "title", None) or "").strip() or uri
+                if uri and uri.startswith(("http://", "https://")) and uri not in seen_urls:
+                    seen_urls.add(uri)
+                    web_sources.append({"title": title, "url": uri, "source_type": "Web検索"})
+    except Exception:
+        pass
+
+
+def _is_relevant_kyudo_paper(paper: dict) -> bool:
+    blob = f"{paper.get('title', '')} {paper.get('journal', '')}".lower()
+    return any(t in blob for t in _PAPER_RELEVANCE_TERMS)
+
+
+def _merge_research_sources(
+    papers: list[dict],
+    web_sources: list[dict],
+    max_papers: int = 4,
+    max_web: int = 4,
+) -> tuple[list[dict], list[dict]]:
+    """論文ソースと Web ソースを重複除去して整理する（弓道・武道・運動科学関連論文を優先）"""
+    seen_urls = set()
+    seen_titles = set()
+    candidates = []
+    for p in (papers or []):
+        url = str(p.get("url") or "").strip()
+        title = str(p.get("title") or "").strip()
+        if not url.startswith(("https://", "http://")) or not title:
+            continue
+        tkey = re.sub(r"\s+", "", title).lower()
+        if url in seen_urls or tkey in seen_titles:
+            continue
+        seen_urls.add(url)
+        seen_titles.add(tkey)
+        candidates.append(p)
+
+    relevant_papers = [p for p in candidates if _is_relevant_kyudo_paper(p)]
+    clean_papers = (relevant_papers if relevant_papers else [])[:max_papers]
+
+    clean_web = []
+    for w in (web_sources or []):
+        url = str(w.get("url") or "").strip()
+        title = str(w.get("title") or "").strip() or url
+        if not url.startswith(("https://", "http://")) or url in seen_urls:
+            continue
+        seen_urls.add(url)
+        clean_web.append({"title": title, "url": url, "source_type": w.get("source_type") or "Web検索"})
+        if len(clean_web) >= max_web:
+            break
+
+    return clean_papers, clean_web
+
+
+def _load_local_learned_research() -> list[dict]:
+    if not os.path.exists(LEARNED_RESEARCH_FILE):
+        return []
+    try:
+        with open(LEARNED_RESEARCH_FILE, "r", encoding="utf-8") as fp:
+            data = json.load(fp)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_local_learned_research(items: list[dict]) -> None:
+    try:
+        _write_json_atomically(LEARNED_RESEARCH_FILE, (items or [])[-500:])
+    except Exception:
+        pass
+
+
+def save_learned_research(
+    query_text: str,
+    research_ctx: dict,
+    answer_excerpt: str = "",
+    mode: str = "chat",
+    char_name: str = "",
+) -> bool:
+    """ユーザー入力ごとに調査した論文・Web根拠・要点を学習データとしてローカル＋Supabaseへ永続保存する"""
+    q_clean = re.sub(r"\s+", " ", (query_text or "").strip())[:300]
+    if not q_clean:
+        return False
+    papers, web_sources = _merge_research_sources(
+        (research_ctx or {}).get("papers", []),
+        (research_ctx or {}).get("web_sources", []),
+        max_papers=6,
+        max_web=6,
+    )
+    web_summary = str((research_ctx or {}).get("web_summary") or "").strip()
+    search_queries = [
+        str(x).strip()
+        for x in ((research_ctx or {}).get("search_queries") or [])
+        if str(x).strip()
+    ][:8]
+    keywords = list((research_ctx or {}).get("keywords") or [])[:6]
+    if not papers and not web_sources and not web_summary and not answer_excerpt:
+        return False
+
+    now_str = time.strftime("%Y-%m-%d %H:%M")
+    q_norm = re.sub(r"\s+", "", q_clean.lower())
+    research_id = f"rk_{hashlib.sha256(q_norm.encode('utf-8')).hexdigest()[:16]}"
+
+    summary_parts = []
+    if web_summary:
+        summary_parts.append(web_summary[:350])
+    if papers:
+        p_titles = " / ".join(
+            f"{p.get('title', '')}({p.get('year', '') or p.get('source_type', '')})"
+            for p in papers[:3]
+        )
+        summary_parts.append(f"関連論文: {p_titles}")
+    if answer_excerpt:
+        summary_parts.append(f"回答要点: {re.sub(r'\\s+', ' ', answer_excerpt).strip()[:220]}")
+
+    record = {
+        "research_id": research_id,
+        "created_at": now_str,
+        "mode": mode,
+        "char_name": char_name,
+        "query": q_clean,
+        "keywords": keywords,
+        "search_queries": search_queries,
+        "papers": papers,
+        "web_sources": web_sources,
+        "evidence_summary": "\n".join(summary_parts)[:900],
+    }
+
+    items = _load_local_learned_research()
+    items = [r for r in items if isinstance(r, dict) and r.get("research_id") != research_id]
+    items.append(record)
+    _save_local_learned_research(items)
+
+    if is_supabase_enabled():
+        ud_row = {
+            "data_key": f"_system_learning:research:{research_id}",
+            "username": "_system_learning",
+            "category": "research_knowledge",
+            "item_id": research_id,
+            "payload": record,
+            "updated_at": now_str,
+        }
+        res = _sb_request(
+            "POST",
+            "yumiqa_user_data?on_conflict=data_key",
+            body=ud_row,
+            extra_headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
+        )
+        return res is not None
+    return True
+
+
+def find_related_learned_research(query_text: str, limit: int = 3) -> list[dict]:
+    """過去に調査して学習蓄積した研究知見から、今回の質問に関連するものを検索して返す"""
+    _, keywords, _ = _extract_kyudo_search_terms(query_text)
+    items = _load_local_learned_research()
+    if len(items) < 5 and is_supabase_enabled():
+        rows = _sb_request(
+            "GET",
+            "yumiqa_user_data?username=eq._system_learning&category=eq.research_knowledge&order=updated_at.desc&limit=40&select=payload",
+        )
+        if isinstance(rows, list):
+            by_id = {r.get("research_id"): r for r in items if isinstance(r, dict) and r.get("research_id")}
+            for row in rows:
+                payload = row.get("payload") if isinstance(row, dict) else None
+                if isinstance(payload, dict) and payload.get("research_id"):
+                    by_id.setdefault(payload["research_id"], payload)
+            items = list(by_id.values())
+            _save_local_learned_research(items)
+
+    if not items:
+        return []
+
+    q_low = (query_text or "").strip().lower()
+    scored = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        blob = " ".join([
+            str(item.get("query") or ""),
+            " ".join(str(k) for k in (item.get("keywords") or [])),
+            str(item.get("evidence_summary") or ""),
+        ]).lower()
+        score = 0
+        for kw in keywords:
+            if kw.lower() in blob:
+                score += 3
+        if q_low and q_low == str(item.get("query") or "").strip().lower():
+            score += 5
+        if score > 0:
+            scored.append((score, str(item.get("created_at") or ""), item))
+
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [x[2] for x in scored[:limit]]
+
+
+def _research_kyudo_for_query(query_text: str) -> dict:
+    """J-STAGE・CiNii・過去の学習データを取得する。Google検索は回答生成時に実行する。"""
+    primary_q, keywords, fallback_q = _extract_kyudo_search_terms(query_text)
+    papers: list[dict] = []
+    web_sources: list[dict] = []
+    search_queries: list[str] = [primary_q]
+    web_summary = ""
+    past_learned: list[dict] = []
+
+    def _fetch_jstage():
+        res = _search_jstage_papers(primary_q, limit=3)
+        if not res and fallback_q != primary_q:
+            res = _search_jstage_papers(fallback_q, limit=3)
+        return res
+
+    def _fetch_cinii():
+        res = _search_cinii_papers(primary_q, limit=3)
+        if not res and fallback_q != primary_q:
+            res = _search_cinii_papers(fallback_q, limit=3)
+        return res
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        f_jstage = pool.submit(_fetch_jstage)
+        f_cinii = pool.submit(_fetch_cinii)
+        f_past = pool.submit(find_related_learned_research, query_text, 2)
+        try:
+            papers.extend(f_jstage.result(timeout=6) or [])
+        except Exception:
+            pass
+        try:
+            papers.extend(f_cinii.result(timeout=6) or [])
+        except Exception:
+            pass
+        try:
+            past_learned = f_past.result(timeout=4) or []
+        except Exception:
+            pass
+
+    clean_papers, clean_web = _merge_research_sources(papers, web_sources, max_papers=4, max_web=4)
+    return {
+        "query": query_text,
+        "primary_query": primary_q,
+        "keywords": keywords,
+        "search_queries": search_queries,
+        "papers": clean_papers,
+        "web_sources": clean_web,
+        "web_summary": web_summary,
+        "past_learned": past_learned,
+    }
+
+
+def build_learned_research_hint(research_ctx: dict) -> str:
+    """今回の調査結果（論文・Web調査）と過去の蓄積学習データをプロンプト向けに整形する"""
+    if not isinstance(research_ctx, dict):
+        return ""
+    lines = []
+    papers = research_ctx.get("papers") or []
+    web_sources = research_ctx.get("web_sources") or []
+    web_summary = (research_ctx.get("web_summary") or "").strip()
+    past = research_ctx.get("past_learned") or []
+
+    if papers or web_summary or web_sources:
+        lines.append("【今回ブラウザ・学術DBで調査した実在根拠（今回の回答で必ず踏まえること）】")
+        if papers:
+            for p in papers:
+                auth = "・".join(p.get("authors") or [])
+                meta = " / ".join(x for x in [auth, p.get("journal"), p.get("year"), p.get("source_type")] if x)
+                lines.append(f"- 論文『{p.get('title')}』({meta}) URL: {p.get('url')}")
+        if web_summary:
+            lines.append(f"- ブラウザ（Google検索）調査の要点:\n{web_summary[:700]}")
+        if web_sources:
+            for w in web_sources[:4]:
+                lines.append(f"- Web情報源: {w.get('title')} ({w.get('url')})")
+
+    if past:
+        lines.append("\n【過去に調査して学習蓄積した関連知見（継続学習データ）】")
+        for item in past[:2]:
+            ev = (item.get("evidence_summary") or "").strip()
+            if ev:
+                lines.append(f"- 過去の関連相談「{(item.get('query') or '')[:60]}」の調査蓄積:\n{ev[:350]}")
+
+    return ("\n" + "\n".join(lines) + "\n\n") if lines else ""
+
+
+def _format_verified_sources_markdown(
+    papers: list[dict],
+    web_sources: list[dict],
+    search_queries: list[str] | None = None,
+) -> str:
+    """調査で実際に参照・取得できた実在の論文書誌（出典：著者名『論文名』掲載誌（年））とWebソースURLを末尾に整形する"""
+    clean_papers, clean_web = _merge_research_sources(papers, web_sources, max_papers=4, max_web=4)
+    lines = []
+    for p in clean_papers:
+        auth = "・".join(p.get("authors") or [])
+        journal = str(p.get("journal") or "").strip()
+        year = str(p.get("year") or "").strip()
+        src_type = str(p.get("source_type") or "学術DB").strip()
+        auth_prefix = f"{auth}" if auth else ""
+        pub_suffix = "".join(x for x in [journal, f"（{year}）" if year else ""] if x)
+        lines.append(
+            f"- 📄 出典：{auth_prefix}『{p['title']}』{pub_suffix} — [{src_type}]({p['url']})"
+        )
+    for w in clean_web:
+        lines.append(f"- 🌐 参考文献（Web）：[{w['title']}]({w['url']})")
+
+    if not lines:
+        return "\n\n---\n📚 **調査・引用した学術論文・Webソース**：\n- 本環境では外部検索結果を取得できなかったため、内蔵の査読論文知見と蓄積学習データに基づいて解説しました（原文の転載は行っていません）。"
+    return "\n\n---\n📚 **調査・引用した学術論文・Webソース**：\n" + "\n".join(lines)
+
+
+def _finalize_research_context(
+    research_ctx: dict,
+    extra_web_sources: list[dict],
+    extra_queries: list[str],
+    query_text: str,
+    answer_text: str,
+    mode: str,
+    char_name: str,
+    research_out: dict | None = None,
+) -> str:
+    """調査結果・追加検索URLを統合して学習データへ保存し、表示用のソース一覧Markdownを返す"""
+    papers = list((research_ctx or {}).get("papers") or [])
+    merged_web = list((research_ctx or {}).get("web_sources") or []) + list(extra_web_sources or [])
+    clean_papers, clean_web = _merge_research_sources(papers, merged_web, max_papers=4, max_web=4)
+    all_queries = list((research_ctx or {}).get("search_queries") or [])
+    for q in (extra_queries or []):
+        if q and q not in all_queries:
+            all_queries.append(q)
+
+    final_ctx = dict(research_ctx or {})
+    final_ctx["papers"] = clean_papers
+    final_ctx["web_sources"] = clean_web
+    final_ctx["search_queries"] = all_queries
+
+    save_learned_research(
+        query_text=query_text,
+        research_ctx=final_ctx,
+        answer_excerpt=answer_text,
+        mode=mode,
+        char_name=char_name,
+    )
+
+    if isinstance(research_out, dict):
+        all_sources = []
+        for p in clean_papers:
+            all_sources.append({
+                "title": p.get("title", ""),
+                "url": p.get("url", ""),
+                "source_type": p.get("source_type", "論文"),
+            })
+        for w in clean_web:
+            all_sources.append({
+                "title": w.get("title", ""),
+                "url": w.get("url", ""),
+                "source_type": w.get("source_type", "Web検索"),
+            })
+        research_out["all_sources"] = all_sources
+        research_out["search_queries"] = all_queries
+
+    return _format_verified_sources_markdown(clean_papers, clean_web, all_queries)
+
+
+def _load_local_video_learning() -> list[dict]:
+    if not os.path.exists(LEARNED_VIDEO_FILE):
+        return []
+    try:
+        with open(LEARNED_VIDEO_FILE, "r", encoding="utf-8") as fp:
+            data = json.load(fp)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_local_video_learning(items: list[dict]) -> None:
+    try:
+        _write_json_atomically(LEARNED_VIDEO_FILE, (items or [])[-300:])
+    except Exception:
+        pass
+
+
+def save_video_learning_record(
+    user_note: str,
+    char_name: str,
+    muscle_scores: dict | None,
+    posture_3d: dict | None,
+    obs_data: dict | None = None,
+    coaching_summary: str = "",
+    sources: list | None = None,
+) -> bool:
+    """動画・画像解析の匿名特徴量（筋活動スコア・3D姿勢・課題・根拠ソース）を学習データとして蓄積（動画・個人情報は保存しない）"""
+    if not isinstance(muscle_scores, dict) and not isinstance(posture_3d, dict):
+        return False
+    now_str = time.strftime("%Y-%m-%d %H:%M")
+    cam_angle = str((posture_3d or {}).get("camera_angle") or (obs_data or {}).get("camera_angle") or "front").lower()
+    issues = [str(x).strip()[:80] for x in ((obs_data or {}).get("observed_issues") or []) if str(x).strip()][:5]
+    strengths = [str(x).strip()[:80] for x in ((obs_data or {}).get("observed_strengths") or []) if str(x).strip()][:4]
+    clean_summary = re.sub(r"\s+", " ", (coaching_summary or "").strip())[:360]
+
+    seed = f"{time.time_ns()}:{cam_angle}:{','.join(issues)}:{user_note}"
+    analysis_id = f"va_{hashlib.sha256(seed.encode('utf-8')).hexdigest()[:16]}"
+
+    _p3d_summary = {k: v for k, v in posture_3d.items() if k not in ("measured_joints_3d", "ideal_joints_3d")} if isinstance(posture_3d, dict) else posture_3d
+    record = {
+        "analysis_id": analysis_id,
+        "created_at": now_str,
+        "char_name": char_name,
+        "camera_angle": cam_angle,
+        "query_summary": re.sub(r"\s+", " ", (user_note or "").strip())[:160],
+        "muscle_scores": muscle_scores,
+        "posture_3d": _p3d_summary,
+        "observed_issues": issues,
+        "observed_strengths": strengths,
+        "coaching_summary": clean_summary,
+        "sources": (sources or [])[:8],
+    }
+
+    items = _load_local_video_learning()
+    items.append(record)
+    _save_local_video_learning(items)
+
+    if is_supabase_enabled():
+        ud_row = {
+            "data_key": f"_system_learning:video:{analysis_id}",
+            "username": "_system_learning",
+            "category": "video_learning",
+            "item_id": analysis_id,
+            "payload": record,
+            "updated_at": now_str,
+        }
+        res = _sb_request(
+            "POST",
+            "yumiqa_user_data?on_conflict=data_key",
+            body=ud_row,
+            extra_headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
+        )
+        return res is not None
+    return True
+
+
+def _load_all_video_learning_records(limit: int = 80) -> list[dict]:
+    items = _load_local_video_learning()
+    if len(items) < 10 and is_supabase_enabled():
+        rows = _sb_request(
+            "GET",
+            f"yumiqa_user_data?username=eq._system_learning&category=eq.video_learning&order=updated_at.desc&limit={max(10, min(limit, 100))}&select=payload",
+        )
+        if isinstance(rows, list):
+            by_id = {r.get("analysis_id"): r for r in items if isinstance(r, dict) and r.get("analysis_id")}
+            for row in rows:
+                payload = row.get("payload") if isinstance(row, dict) else None
+                if isinstance(payload, dict) and payload.get("analysis_id"):
+                    by_id.setdefault(payload["analysis_id"], payload)
+            items = list(by_id.values())
+            _save_local_video_learning(items)
+    return [r for r in items if isinstance(r, dict)][-limit:]
+
+
+def build_video_learning_hint(obs_data: dict | None = None) -> str:
+    """蓄積された動画解析データ（平均筋活動・頻出課題・類似症例・👍/👎傾向）を解析プロンプト向けにまとめる"""
+    records = _load_all_video_learning_records(limit=80)
+    if not records:
+        return ""
+
+    score_sums: dict[str, float] = {}
+    score_counts: dict[str, int] = {}
+    issue_counts: dict[str, int] = {}
+    for r in records:
+        ms = r.get("muscle_scores")
+        if isinstance(ms, dict):
+            for k, v in ms.items():
+                try:
+                    val = float(v)
+                except (TypeError, ValueError):
+                    continue
+                score_sums[k] = score_sums.get(k, 0.0) + val
+                score_counts[k] = score_counts.get(k, 0) + 1
+        for iss in (r.get("observed_issues") or []):
+            s = str(iss).strip()
+            if s:
+                issue_counts[s] = issue_counts.get(s, 0) + 1
+
+    lines = [f"【蓄積された動画解析学習データ（過去 {len(records)} 件の匿名統計・傾向）】"]
+    if score_sums:
+        avg_parts = [f"{k}: 平均{score_sums[k] / score_counts[k]:.1f}" for k in score_sums if score_counts.get(k)]
+        if avg_parts:
+            lines.append("- 蓄積データの平均筋活動バランス: " + " / ".join(avg_parts))
+
+    if issue_counts:
+        top_issues = sorted(issue_counts.items(), key=lambda x: x[1], reverse=True)[:4]
+        lines.append("- これまでの動画解析で多い課題傾向: " + " / ".join(f"{k}({v}件)" for k, v in top_issues))
+
+    # 今回の観察内容に近い過去症例（同じ撮影角度や課題の一致）を最大2件抽出
+    if isinstance(obs_data, dict):
+        cur_angle = str(obs_data.get("camera_angle") or "").lower()
+        cur_issues_blob = " ".join(str(x) for x in (obs_data.get("observed_issues") or []))
+        scored_cases = []
+        for r in records:
+            sc = 0
+            if cur_angle and str(r.get("camera_angle") or "").lower() == cur_angle:
+                sc += 2
+            for iss in (r.get("observed_issues") or []):
+                if str(iss).strip() and str(iss).strip() in cur_issues_blob:
+                    sc += 3
+            if sc > 0 and (r.get("coaching_summary") or r.get("observed_issues")):
+                scored_cases.append((sc, str(r.get("created_at") or ""), r))
+        scored_cases.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        for _, _, case in scored_cases[:2]:
+            c_iss = "・".join(case.get("observed_issues") or []) or "全体バランス"
+            c_sum = (case.get("coaching_summary") or "")[:180]
+            lines.append(f"- 類似動画ケース（角度:{case.get('camera_angle', 'front')} / 課題:{c_iss}）: {c_sum}")
+
+    return ("\n" + "\n".join(lines) + "\n\n") if len(lines) > 1 else ""
+
+
+def build_personal_biomechanics_delta(
+    muscle_scores: dict | None,
+    posture_3d: dict | None,
+    username: str | None = None,
+) -> dict:
+    """ユーザー個人の過去解析平均（未蓄積時はシステム全体の平均）と比較した差分を算出する"""
+    if not isinstance(muscle_scores, dict):
+        return {}
+    u = (username or "").strip()
+    personal_records: list[dict] = []
+    if u and u != "default":
+        prof = load_user_biomech_profile(u)
+        if isinstance(prof.get("history_records"), list):
+            personal_records = prof["history_records"][-30:]
+    if len(personal_records) >= 2:
+        records = personal_records
+        source = "personal"
+    else:
+        records = _load_all_video_learning_records(limit=30)
+        source = "system"
+    if len(records) < 2:
+        return {}
+    relax_vals, deep_vals, core_vals, sway_vals = [], [], [], []
+    for r in records:
+        ms = r.get("muscle_scores") or {}
+        p3 = r.get("posture_3d") or {}
+        if isinstance(ms, dict):
+            if "首肩の脱力(僧帽筋)" in ms:
+                relax_vals.append(float(ms["首肩の脱力(僧帽筋)"]))
+            if "背中の引き込み(広背筋)" in ms:
+                deep_vals.append(float(ms["背中の引き込み(広背筋)"]))
+            if "体幹・丹田の安定" in ms:
+                core_vals.append(float(ms["体幹・丹田の安定"]))
+        sway_cand = r.get("kai_sway_cm") if "kai_sway_cm" in r else (p3.get("kai_sway_cm") if isinstance(p3, dict) else None)
+        if sway_cand:
+            try:
+                sway_vals.append(float(sway_cand))
+            except (TypeError, ValueError):
+                pass
+    delta: dict[str, Any] = {"sample_count": len(records), "source": source}
+    if relax_vals and "首肩の脱力(僧帽筋)" in muscle_scores:
+        delta["relax_delta"] = round(float(muscle_scores["首肩の脱力(僧帽筋)"]) - (sum(relax_vals) / len(relax_vals)), 1)
+    if deep_vals and "背中の引き込み(広背筋)" in muscle_scores:
+        delta["deep_delta"] = round(float(muscle_scores["背中の引き込み(広背筋)"]) - (sum(deep_vals) / len(deep_vals)), 1)
+    if core_vals and "体幹・丹田の安定" in muscle_scores:
+        delta["core_delta"] = round(float(muscle_scores["体幹・丹田の安定"]) - (sum(core_vals) / len(core_vals)), 1)
+    cur_sway = (posture_3d or {}).get("kai_sway_cm") if isinstance(posture_3d, dict) else None
+    if sway_vals and cur_sway:
+        base_sway = sum(sway_vals) / len(sway_vals)
+        if base_sway > 0.01:
+            delta["sway_delta_pct"] = round(((float(cur_sway) - base_sway) / base_sway) * 100.0, 1)
+    return delta
+
+
+def _derive_video_research_query(user_note: str, obs_data: dict | None) -> str:
+    """動画観察から判明した課題・筋活動・姿勢数値とユーザーメモから、論文・Web検索用の調査クエリを組み立てる"""
+    terms = []
+    if isinstance(obs_data, dict):
+        for kw in (obs_data.get("search_keywords") or []):
+            s = re.sub(r"\s+", " ", str(kw or "").strip())
+            if s and s not in terms:
+                terms.append(s)
+        for iss in (obs_data.get("observed_issues") or []):
+            _, kws, _ = _extract_kyudo_search_terms(str(iss))
+            for k in kws:
+                if k not in terms:
+                    terms.append(k)
+        ms = obs_data.get("muscle_scores") or {}
+        if isinstance(ms, dict):
+            try:
+                if float(ms.get("首肩の脱力(僧帽筋)", 75)) < 72 and "僧帽筋" not in terms:
+                    terms.append("僧帽筋")
+                if float(ms.get("背中の引き込み(広背筋)", 78)) < 72 and "広背筋" not in terms:
+                    terms.append("広背筋")
+                if float(ms.get("手の内の柔らかさ", 72)) < 72 and "手の内" not in terms:
+                    terms.append("手の内")
+            except (TypeError, ValueError):
+                pass
+        p3d = obs_data.get("posture_3d") or {}
+        if isinstance(p3d, dict):
+            try:
+                if abs(float(p3d.get("trunk_tilt_pitch", 0.0))) > 2.5 and "重心" not in terms:
+                    terms.append("重心")
+                if (abs(float(p3d.get("elbow_back_depth", 0.0))) > 2.5 or abs(float(p3d.get("torikake_depth", 0.0))) > 2.5) and "離れ" not in terms:
+                    terms.append("離れ")
+            except (TypeError, ValueError):
+                pass
+
+    if (user_note or "").strip():
+        _, u_kws, _ = _extract_kyudo_search_terms(user_note)
+        for k in u_kws:
+            if k not in terms:
+                terms.append(k)
+
+    if not terms:
+        return "弓道 射形 筋電図 重心 生体力学"
+    cleaned = " ".join(terms[:4])
+    return cleaned if "弓道" in cleaned else f"弓道 {cleaned}"
+
+
 def _build_search_config(temperature: float | None = None, use_search: bool = True) -> types.GenerateContentConfig:
     """Google 検索グラウンディング（ブラウザ調査）を有効にした GenerateContentConfig を構築する"""
     kwargs = {}
@@ -3815,36 +4997,23 @@ def _build_search_config(temperature: float | None = None, use_search: bool = Tr
     return types.GenerateContentConfig(**kwargs)
 
 
+def _create_gemini_client(api_key: str):
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=45_000),
+    )
+
+
 def _extract_grounding_sources(resp_obj, max_items: int = 4) -> str:
     """Gemini の Google 検索グラウンディング結果から実在する参照 URL・タイトルを抽出して整形する"""
-    if resp_obj is None:
+    seen_urls = set()
+    web_sources = []
+    search_queries = []
+    _collect_grounding_from_response(resp_obj, seen_urls, web_sources, search_queries)
+    if not web_sources:
         return ""
-    try:
-        candidates = getattr(resp_obj, "candidates", None) or []
-        if not candidates:
-            return ""
-        meta = getattr(candidates[0], "grounding_metadata", None)
-        if not meta:
-            return ""
-        chunks = getattr(meta, "grounding_chunks", None) or []
-        seen_urls = set()
-        items = []
-        for ch in chunks:
-            web = getattr(ch, "web", None)
-            if not web:
-                continue
-            uri = (getattr(web, "uri", None) or "").strip()
-            title = (getattr(web, "title", None) or "").strip() or uri
-            if uri and uri.startswith(("http://", "https://")) and uri not in seen_urls:
-                seen_urls.add(uri)
-                items.append(f"- [{title}]({uri})")
-                if len(items) >= max_items:
-                    break
-        if not items:
-            return ""
-        return "\n\n🌐 **ブラウザ調査で確認した実在情報源（Google検索）**：\n" + "\n".join(items)
-    except Exception:
-        return ""
+    items = [f"- [{w['title']}]({w['url']})" for w in web_sources[:max_items]]
+    return "\n\n🌐 **ブラウザ調査で確認した実在情報源（Google検索）**：\n" + "\n".join(items)
 
 
 def _handle_feedback_click(log_id: str, feedback: str, note_key: str = ""):
@@ -4223,6 +5392,124 @@ def save_user_settings(username: str, data: dict):
     except Exception:
         pass
     _sb_upsert_user_data(username, "settings", "", data)
+
+
+USER_BIOMECH_DIR = os.path.join(os.path.dirname(__file__), "data", "user_biomech")
+
+
+def load_user_biomech_profile(username: str) -> dict[str, Any]:
+    """ユーザー個人のバイオメカニクス設定・体格キャリブレーション・過去サマリーを読み込む"""
+    u = (username or "default").strip() or "default"
+    try:
+        path = user_data_file(USER_BIOMECH_DIR, u)
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as fp:
+                loaded = json.load(fp)
+            if isinstance(loaded, dict):
+                return loaded
+    except Exception:
+        pass
+    return {}
+
+
+def save_user_biomech_profile(username: str, data: dict[str, Any]) -> None:
+    """ユーザー個人のバイオメカニクス設定・履歴（動画や画像は保存せず数値サマリーのみ）を保存する"""
+    u = (username or "default").strip() or "default"
+    try:
+        with open(user_data_file(USER_BIOMECH_DIR, u), "w", encoding="utf-8") as fp:
+            json.dump(data, fp, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+    _sb_upsert_user_data(u, "biomech_profile", "", data)
+
+
+def build_user_biomech_profile(username: str) -> dict[str, Any]:
+    """ユーザーの段位・称号・稽古カルテ・蓄積体格EMAから、個人最適化された解析パラメータを生成する"""
+    u = (username or "default").strip() or "default"
+    saved = load_user_biomech_profile(u)
+    rank_str = get_user_rank(u) if u != "default" else "未設定"
+    title_str = get_user_title(u) if u != "default" else "未設定"
+    memories = load_user_memory(u) if u != "default" else []
+    mem_text = " ".join(str(m) for m in memories)
+
+    if any(k in rank_str for k in ("五段", "六段", "七段", "八段", "九段", "十段")) or title_str in ("錬士", "教士", "範士"):
+        tier = "高段者"
+        hayake_thr = 2.6
+        tilt_tol, elbow_tol, twist_tol = 2.8, 3.5, 3.5
+        trunk_roll_tol, trunk_pitch_tol = 3.0, 3.5
+    elif any(k in rank_str for k in ("参段", "四段")):
+        tier = "中級・中堅"
+        hayake_thr = 2.0
+        tilt_tol, elbow_tol, twist_tol = 3.5, 4.2, 4.2
+        trunk_roll_tol, trunk_pitch_tol = 3.5, 4.0
+    else:
+        tier = "入門・初段〜弐段"
+        hayake_thr = 1.3
+        tilt_tol, elbow_tol, twist_tol = 4.5, 5.5, 5.5
+        trunk_roll_tol, trunk_pitch_tol = 4.5, 5.0
+
+    if any(w in mem_text for w in ("早気", "はやけ", "会が短い", "すぐ離")):
+        hayake_thr = max(hayake_thr, 2.2)
+
+    profile: dict[str, Any] = {
+        "username": u,
+        "rank": rank_str,
+        "title": title_str,
+        "skill_tier": tier,
+        "hayake_threshold_sec": round(hayake_thr, 2),
+        "tilt_tol_deg": tilt_tol,
+        "elbow_tol_cm": elbow_tol,
+        "twist_tol_deg": twist_tol,
+        "trunk_roll_tol_cm": trunk_roll_tol,
+        "trunk_pitch_tol_cm": trunk_pitch_tol,
+        "torikake_outward_tol_cm": 12.0 if tier == "入門・初段〜弐段" else 10.0,
+        "profile_label": f"{tier}（{rank_str}{'・' + title_str if title_str != '未設定' else ''}）",
+    }
+    for ck in ("calibrated_height_scale", "calibrated_shoulder_width_scale", "calibrated_draw_length_ratio"):
+        if isinstance(saved.get(ck), (int, float)) and float(saved[ck]) > 0:
+            profile[ck] = float(saved[ck])
+    if isinstance(saved.get("history_records"), list):
+        profile["history_count"] = len(saved["history_records"])
+    return profile
+
+
+def update_user_biomech_profile(
+    username: str,
+    muscle_scores: dict | None,
+    posture_3d: dict | None,
+) -> None:
+    """解析完了後に体格EMAと匿名数値サマリー（最大30件）をユーザー別に更新保存する"""
+    u = (username or "default").strip() or "default"
+    if not u or u == "default":
+        return
+    saved = load_user_biomech_profile(u)
+    p3 = posture_3d if isinstance(posture_3d, dict) else {}
+    ms = muscle_scores if isinstance(muscle_scores, dict) else {}
+
+    for src_k, dst_k, lo, hi in (
+        ("height_scale", "calibrated_height_scale", 0.80, 1.25),
+        ("shoulder_width_scale", "calibrated_shoulder_width_scale", 0.80, 1.25),
+        ("draw_length_ratio", "calibrated_draw_length_ratio", -15.0, 15.0),
+    ):
+        val = p3.get(src_k)
+        if isinstance(val, (int, float)) and lo <= float(val) <= hi:
+            prev = saved.get(dst_k)
+            if isinstance(prev, (int, float)) and lo <= float(prev) <= hi:
+                saved[dst_k] = round(float(prev) * 0.70 + float(val) * 0.30, 3)
+            else:
+                saved[dst_k] = round(float(val), 3)
+
+    if ms:
+        hist = list(saved.get("history_records") or [])
+        hist.append({
+            "ts": int(time.time()),
+            "muscle_scores": {k: float(v) for k, v in ms.items() if isinstance(v, (int, float))},
+            "kai_sway_cm": float(p3["kai_sway_cm"]) if isinstance(p3.get("kai_sway_cm"), (int, float)) else None,
+            "kai_duration_sec": float(p3["kai_duration_sec"]) if isinstance(p3.get("kai_duration_sec"), (int, float)) else None,
+        })
+        saved["history_records"] = hist[-30:]
+
+    save_user_biomech_profile(u, saved)
 
 def _on_user_setting_change():
     user = st.session_state.get("logged_in_user", "default")
@@ -4729,26 +6016,33 @@ AIへの相談文や動画・画像には、氏名・住所・連絡先などの
 def _legal_dialog_style() -> str:
     """規約・プライバシーダイアログの配色を、CSS変数に頼らず直接指定する。
     （ライト設定なのにダイアログだけ真っ黒になる／文字が背景に溶ける問題の対策）
-    選択中のテーマ（ライト／ダーク／自動）に合わせて背景と文字色を必ず対にする。"""
-    def _rules(bg, fg, accent, link, color_scheme):
-        surf = 'html body div[data-testid="stDialog"] div[role="dialog"], html body div[role="dialog"], html body div[role="dialog"] > div, html body div[role="dialog"] > div > div'
-        inner = ('html body div[role="dialog"] [data-testid="stVerticalBlock"], html body div[role="dialog"] [data-testid="stVerticalBlockBorderWrapper"], '
-                 'html body div[role="dialog"] [data-testid="stElementContainer"], html body div[role="dialog"] [data-testid="stMarkdownContainer"], '
-                 'html body div[role="dialog"] .legal-doc-wrap')
-        text = ('html body div[role="dialog"] .legal-doc-wrap, html body div[role="dialog"] .legal-doc-wrap *, '
-                'html body div[role="dialog"] h1, html body div[role="dialog"] h2, html body div[role="dialog"] h3, '
-                'html body div[role="dialog"] header, html body div[role="dialog"] header *, '
-                'html body div[role="dialog"] [data-testid="stDialogTitle"]')
+    選択中のテーマ（ライト／ダーク／自動）に合わせて背景と文字色を必ず対にする。
+    ※stPopoverBody の role="dialog" に干渉しないよう div[data-testid="stDialog"] 配下に限定する。"""
+    def _rules(bg, fg, accent, on_accent, link, color_scheme):
+        surf = ('html body div[data-testid="stDialog"] > div, '
+                'html body div[data-testid="stDialog"] div[role="dialog"], '
+                'html body div[data-testid="stDialog"] div[role="dialog"] > div')
+        inner = ('html body div[data-testid="stDialog"] [data-testid="stVerticalBlock"], '
+                 'html body div[data-testid="stDialog"] [data-testid="stVerticalBlockBorderWrapper"], '
+                 'html body div[data-testid="stDialog"] [data-testid="stElementContainer"], '
+                 'html body div[data-testid="stDialog"] .legal-doc-wrap')
+        text = ('html body div[data-testid="stDialog"] .legal-doc-wrap, html body div[data-testid="stDialog"] .legal-doc-wrap *, '
+                'html body div[data-testid="stDialog"] h1, html body div[data-testid="stDialog"] h2, html body div[data-testid="stDialog"] h3, '
+                'html body div[data-testid="stDialog"] header, html body div[data-testid="stDialog"] header *, '
+                'html body div[data-testid="stDialog"] [data-testid="stDialogTitle"]')
         return (
-            f'{surf}{{background:{bg} !important;background-color:{bg} !important;color:{fg} !important;color-scheme:{color_scheme} !important;}}'
-            f'{inner}{{background:{bg} !important;background-color:{bg} !important;color:{fg} !important;}}'
+            f'{surf}{{background:{bg} !important;background-color:{bg} !important;color:{fg} !important;color-scheme:{color_scheme} !important;opacity:1 !important;}}'
+            f'{inner}{{background:transparent !important;background-color:transparent !important;color:{fg} !important;}}'
             f'{text}{{color:{fg} !important;}}'
-            f'html body div[role="dialog"] .legal-doc-wrap a{{color:{link} !important;}}'
-            f'html body div[role="dialog"] .legal-doc-wrap h3{{border-left-color:{accent} !important;}}'
-            f'html body div[role="dialog"] button[aria-label="Close"], html body div[role="dialog"] button[aria-label="Close"] svg{{color:{fg} !important;fill:{fg} !important;}}'
+            f'html body div[data-testid="stDialog"] .legal-doc-wrap a{{color:{link} !important;}}'
+            f'html body div[data-testid="stDialog"] .legal-doc-wrap h3{{border-left-color:{accent} !important;}}'
+            f'html body div[data-testid="stDialog"] button[aria-label="Close"], html body div[data-testid="stDialog"] button[aria-label="Close"] svg{{color:{fg} !important;fill:{fg} !important;}}'
+            f'html body div[data-testid="stDialog"] button[data-testid="stBaseButton-primary"]{{background:{accent} !important;background-color:{accent} !important;color:{on_accent} !important;border:0 !important;}}'
+            f'html body div[data-testid="stDialog"] button[data-testid="stBaseButton-primary"] *, html body div[data-testid="stDialog"] button[data-testid="stBaseButton-primary"] [data-testid="stMarkdownContainer"], html body div[data-testid="stDialog"] button[data-testid="stBaseButton-primary"] p{{background:transparent !important;background-color:transparent !important;color:{on_accent} !important;}}'
+            f'html body div[data-testid="stDialog"] button[data-testid="stBaseButton-secondary"] *, html body div[data-testid="stDialog"] button[data-testid="stBaseButton-secondary"] [data-testid="stMarkdownContainer"]{{background:transparent !important;background-color:transparent !important;color:{fg} !important;}}'
         )
-    light = _rules("#FFFFFF", "#171D1A", "#006950", "#006950", "light")
-    dark = _rules("#1B211E", "#DEE4DF", "#61DBB4", "#61DBB4", "dark")
+    light = _rules("#FFFFFF", "#171D1A", "#006950", "#FFFFFF", "#006950", "light")
+    dark = _rules("#1B211E", "#DEE4DF", "#61DBB4", "#00382A", "#61DBB4", "dark")
     theme = st.session_state.get("ui_theme", "自動")
     if theme == "ライト":
         css = light
@@ -4851,16 +6145,15 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 def _get_auth_secret() -> bytes:
-    """サーバー再起動でも変わらない安定した署名キーを取得"""
-    secret = ""  # nosec B105 – 初期値の空文字。パスワードではなくシークレット取得前の一時変数
+    """設定済みのサーバー秘密鍵を取得し、未設定時は署名を拒否する"""
     try:
-        secret = st.secrets.get("AUTH_SECRET", "") or st.secrets.get("GEMINI_API_KEY", "")
+        secret = str(st.secrets.get("AUTH_SECRET", "") or "").strip()
     except Exception:
-        secret = ""  # nosec B105 – シークレット読み込み失敗時のフォールバック初期化
+        secret = ""
     if not secret:
-        secret = os.environ.get("AUTH_SECRET", "") or os.environ.get("GEMINI_API_KEY", "")
+        secret = os.environ.get("AUTH_SECRET", "").strip()
     if not secret:
-        secret = "yumiqa-kyudo-ai-persistent-secret-v1"  # nosec B105 – シークレットではなくフォールバック用の固定ソルト文字列
+        raise RuntimeError("AUTH_SECRET must be configured in Streamlit secrets or the environment.")
     return hashlib.sha256(f"yumiqa:{secret}".encode("utf-8")).digest()
 
 def _ensure_restored_user(username: str):
@@ -5624,24 +6917,70 @@ def _hist_show_more():
 def _hist_show_less():
     st.session_state.hist_show_n = _HIST_PAGE
 
-def _open_settings():
+def _open_settings(section: str = "account"):
     st.session_state["app_view"] = "settings"
+    if section:
+        st.session_state["settings_section"] = section
 
 def _close_settings():
     st.session_state["app_view"] = "chat"
 
+def _select_settings_section(section: str):
+    st.session_state["app_view"] = "settings"
+    st.session_state["settings_section"] = section
+
+def _perform_logout():
+    cur_tok = _query_login_token() or _browser_login_cookie()
+    revoke_login_token(cur_tok)
+    if "auth" in st.query_params:
+        del st.query_params["auth"]
+    if "_kt" in st.query_params:
+        del st.query_params["_kt"]
+    st.session_state["_cookie_clear"] = True
+    st.session_state["app_view"] = "chat"
+    st.session_state.authenticated = False
+    st.session_state.is_guest = False
+    st.session_state.logged_in_user = ""
+    st.session_state.font_size_choice = "大きめ (18px)"
+    st.session_state.messages = []
+    st.session_state.pop("_sb_synced_user", None)
+    if "current_session_id" in st.session_state:
+        del st.session_state["current_session_id"]
+
+_SETTINGS_NAV_GROUPS = [
+    ("アカウント", [
+        ("account", "アカウント", ":material/person:"),
+        ("security", "セキュリティと引き継ぎ", ":material/shield:"),
+    ]),
+    ("アプリ", [
+        ("general", "一般", ":material/tune:"),
+        ("appearance", "外観・文字サイズ", ":material/light_mode:"),
+        ("personalize", "パーソナライズ", ":material/auto_awesome:"),
+    ]),
+    ("データとプライバシー", [
+        ("chats", "会話と履歴", ":material/chat_bubble_outline:"),
+        ("data", "データコントロール", ":material/storage:"),
+    ]),
+    ("サポート", [
+        ("feedback", "フィードバック・ご要望", ":material/feedback:"),
+    ]),
+]
+
 _SETTINGS_CSS = """
 <style>
-/* ---------- 設定画面（SVG「AI chat — 設定」準拠：白地・中央720px・行ごとに細い区切り線） ---------- */
+/* ---------- 設定画面（ChatGPT 2カラム設定準拠） ---------- */
 .st-key-settings_page { max-width: 720px; margin: 0 auto; padding-bottom: 80px; }
-.set-title { font-size: 26px; font-weight: 600; color: var(--ink-heading); margin: 22px 0 4px; letter-spacing: 0; }
-.set-sub { font-size: 13px; color: var(--ink-secondary); margin-bottom: 6px; }
-.set-sec { font-size: 14px; font-weight: 600; color: var(--ink-heading); margin: 28px 0 6px; }
+.set-title { font-size: 24px; font-weight: 600; color: var(--ink-heading); margin: 12px 0 4px; letter-spacing: 0; }
+.set-sub { font-size: 13px; color: var(--ink-secondary); margin-bottom: 14px; }
+.set-sec { font-size: 14px; font-weight: 600; color: var(--ink-heading); margin: 26px 0 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border-hairline); }
 .set-row {
     display: flex; justify-content: space-between; align-items: center; gap: 16px;
     padding: 15px 0; border-bottom: 1px solid var(--border-hairline); font-size: 14px; color: var(--ink-primary);
 }
-.set-row .set-value { font-size: 13px; color: var(--ink-secondary); text-align: right; word-break: break-all; }
+.set-row .set-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.set-row .set-row-label { font-size: 14px; color: var(--ink-primary); font-weight: 500; }
+.set-row .set-row-desc { font-size: 12.5px; color: var(--ink-secondary); }
+.set-row .set-value { font-size: 13.5px; color: var(--ink-primary); text-align: right; word-break: break-all; flex-shrink: 0; }
 .st-key-settings_page hr { border: 0 !important; border-top: 1px solid var(--border-hairline) !important; margin: 14px 0 !important; }
 
 /* タブ：下線だけのシンプルな見た目 */
@@ -5679,6 +7018,25 @@ _SETTINGS_CSS = """
 }
 .st-key-settings_page [data-testid="stBaseButton-primary"] p { color: var(--canvas) !important; font-size: 13px !important; font-weight: 500 !important; }
 
+/* 危険操作ボタン（薄い赤ピル） */
+.st-key-settings_page .st-key-set_logout_danger button,
+.st-key-settings_page .st-key-btn_wipe_all_history button {
+    background: rgba(220, 38, 38, 0.10) !important;
+    border: 1px solid rgba(220, 38, 38, 0.28) !important;
+    border-radius: 999px !important;
+    min-height: 36px !important;
+    padding: 0 18px !important;
+}
+.st-key-settings_page .st-key-set_logout_danger button p,
+.st-key-settings_page .st-key-btn_wipe_all_history button p {
+    color: var(--accent-red) !important;
+    font-weight: 600 !important;
+}
+.st-key-settings_page .st-key-set_logout_danger button:hover,
+.st-key-settings_page .st-key-btn_wipe_all_history button:hover {
+    background: rgba(220, 38, 38, 0.16) !important;
+}
+
 /* トグル／チェック：ラベルを左、スイッチを右に（行ごとに区切り線） */
 .st-key-settings_page [data-testid="stToggle"] label,
 .st-key-settings_page [data-testid="stCheckbox"] label {
@@ -5686,23 +7044,18 @@ _SETTINGS_CSS = """
     width: 100% !important; padding: 14px 0 !important; border-bottom: 1px solid var(--border-hairline);
 }
 
-/* 戻る・ログアウト：枠なしのテキスト（ログアウトは赤） */
+/* 戻る・ログアウト（モバイル用に設定画面上部にも配置） */
 .st-key-settings_back button {
     min-height: 32px !important; padding: 0 !important; background: transparent !important;
     border: 0 !important; box-shadow: none !important; justify-content: flex-start !important;
 }
 .st-key-settings_back button p { font-size: 13px !important; color: var(--ink-secondary) !important; }
 .st-key-settings_back button:hover p { color: var(--ink-primary) !important; }
-.st-key-settings_page .st-key-btn_logout_pop button {
-    background: transparent !important; border: 0 !important; min-height: 36px !important;
-    padding: 0 !important; justify-content: flex-start !important; box-shadow: none !important;
-}
-.st-key-settings_page .st-key-btn_logout_pop button p { color: var(--accent-red) !important; font-size: 13px !important; font-weight: 500 !important; }
 </style>
 """
 
 def render_settings_page():
-    """設定・射手カルテ・AIへの指示・会話を、SVG「AI chat — 設定」と同じ見た目の1ページで表示する"""
+    """左の設定ナビゲーションで選んだカテゴリを、ChatGPT風の白地・行区切りレイアウトで表示する"""
     st.markdown(_SETTINGS_CSS, unsafe_allow_html=True)
     cur_user = st.session_state.get("logged_in_user", "default")
     _is_guest = bool(st.session_state.get("is_guest"))
@@ -5712,32 +7065,88 @@ def render_settings_page():
         _disp = cur_user
     if _is_guest:
         _disp = "ゲスト"
-    with st.container(key="settings_page"):
-        st.button("チャットに戻る", key="settings_back", icon=":material/arrow_back:", on_click=_close_settings)
-        st.markdown('<div class="set-title">設定</div><div class="set-sub">あなたに合った使い心地に。</div>', unsafe_allow_html=True)
-        st.markdown('<div class="set-sec">アカウント</div>', unsafe_allow_html=True)
-        st.markdown(
-            f'<div class="set-row"><span>表示名</span><span class="set-value">{html.escape(str(_disp))}</span></div>'
-            f'<div class="set-row"><span>ユーザーID</span><span class="set-value">{html.escape(str(cur_user))}</span></div>',
-            unsafe_allow_html=True,
-        )
-        tab_profile, tab_memory, tab_appset = st.tabs(["設定", "カルテ・指示", "会話"])
 
-        with tab_profile:
-            st.markdown('<div class="set-sec">表示と言語</div>', unsafe_allow_html=True)
-            st.radio("表示テーマ", THEME_CHOICES, key="ui_theme", horizontal=True, on_change=save_ui_theme)
-            _saved_fs = st.session_state.get("sb_font_size_choice") or load_user_font_size(cur_user)
-            _fs_idx = FONT_SIZE_OPTIONS.index(_saved_fs) if _saved_fs in FONT_SIZE_OPTIONS else 1
-            st.radio(
-                "文字の大きさ:",
-                options=FONT_SIZE_OPTIONS,
-                index=_fs_idx,
-                key="sb_font_size_choice",
-                on_change=save_user_font_size
+    _sec = st.session_state.get("settings_section", "account")
+    _valid_secs = {item[0] for _, items in _SETTINGS_NAV_GROUPS for item in items}
+    if _sec not in _valid_secs:
+        _sec = "account"
+        st.session_state["settings_section"] = _sec
+
+    with st.container(key="settings_page"):
+        if _sec == "account":
+            _acc_kind = "ゲスト（一時利用）" if _is_guest else ("クラウド自動保存（登録済み）" if is_supabase_enabled() else "ローカル保存（登録済み）")
+            _cur_rank = get_user_rank(cur_user)
+            _cur_title = get_user_title(cur_user)
+            st.markdown('<div class="set-title">アカウント</div><div class="set-sub">アカウント情報を確認できます</div>', unsafe_allow_html=True)
+            st.markdown('<div class="set-sec">詳細</div>', unsafe_allow_html=True)
+            st.markdown(
+                f'<div class="set-row"><div class="set-row-main"><div class="set-row-label">表示名</div><div class="set-row-desc">チャットやカルテに表示される名前</div></div><span class="set-value">{html.escape(str(_disp))}</span></div>'
+                f'<div class="set-row"><div class="set-row-main"><div class="set-row-label">ユーザー名（ID）</div><div class="set-row-desc">YUMIQA で使用する固有のログインID</div></div><span class="set-value">{html.escape(str(cur_user))}</span></div>'
+                f'<div class="set-row"><div class="set-row-main"><div class="set-row-label">保存方式・状態</div><div class="set-row-desc">会話履歴とカルテの保存先</div></div><span class="set-value">{html.escape(_acc_kind)}</span></div>'
+                f'<div class="set-row"><div class="set-row-main"><div class="set-row-label">段位・称号</div><div class="set-row-desc">AI指導時に参照される現在の段位</div></div><span class="set-value">{html.escape(str(_cur_rank))} / {html.escape(str(_cur_title))}</span></div>',
+                unsafe_allow_html=True,
             )
-            
-            # ── 詳細設定（あなた専用。メモリーのON/OFFなど） ──
-            st.divider()
+            st.markdown('<div class="set-sec">利用規約・プライバシーポリシー</div>', unsafe_allow_html=True)
+            _sb_legal_c1, _sb_legal_c2 = st.columns(2)
+            with _sb_legal_c1:
+                if st.button("利用規約", key="sb_show_terms", use_container_width=True):
+                    show_terms_dialog()
+            with _sb_legal_c2:
+                if st.button("プライバシーポリシー", key="sb_show_privacy", use_container_width=True):
+                    show_privacy_dialog()
+
+            st.markdown('<div class="set-sec">セッション管理</div>', unsafe_allow_html=True)
+            _col_lo_l, _col_lo_r = st.columns([0.72, 0.28])
+            with _col_lo_l:
+                st.markdown('<div style="padding:6px 0;"><div style="font-size:14px;font-weight:500;color:var(--ink-primary);">ログアウト</div><div style="font-size:12.5px;color:var(--ink-secondary);">現在のアカウントからログアウトしてログイン画面へ戻ります</div></div>', unsafe_allow_html=True)
+            with _col_lo_r:
+                st.button("ログアウト", key="set_logout_danger", use_container_width=True, on_click=_perform_logout)
+
+        elif _sec == "security":
+            st.markdown('<div class="set-title">セキュリティと引き継ぎ</div><div class="set-sub">クラウド同期・他端末からのログインURL・パスワード設定</div>', unsafe_allow_html=True)
+            _cur_login_u = st.session_state.get("logged_in_user", "")
+            if not _cur_login_u or _is_guest:
+                st.info("現在ゲストモードで利用中です。会話履歴のクラウド引き継ぎやパスワード設定を使うには、一度ログアウトしてアカウントを作成してください。")
+            else:
+                st.markdown('<div class="set-sec">クラウド同期</div>', unsafe_allow_html=True)
+                if is_supabase_enabled():
+                    st.caption(f"🟢 クラウド自動保存中（ID: `{_cur_login_u}`）")
+                    if st.button("最新の履歴を同期", use_container_width=True, key="btn_sync_cloud_now"):
+                        _sync_ok = sync_user_cloud_data(_cur_login_u, force=True)
+                        if _sync_ok:
+                            _reloaded = load_session_messages(st.session_state.get("current_session_id", ""))
+                            if _reloaded is not None:
+                                st.session_state.messages = _reloaded
+                            st.toast("クラウドから最新の会話・設定を同期しました！")
+                            st.rerun()
+                        else:
+                            st.error("クラウド同期に失敗しました。端末内の履歴は保持されています。")
+                else:
+                    st.caption(f"🟡 ローカル保存モード（ID: `{_cur_login_u}`）")
+                    st.warning("クラウド同期未設定のため、サーバー再起動や再デプロイ後の履歴復元は保証されません。")
+
+                st.markdown('<div class="set-sec">他の端末へ引き継ぎ</div>', unsafe_allow_html=True)
+                _share_tok = _query_login_token() or issue_login_token(_cur_login_u, is_guest=False)
+                _share_url = f"https://aikyudo-6d3n8m5yhzqubjdnr4bbax.streamlit.app/?auth={_share_tok}"
+                st.caption("下のURLを別スマホ・PCで開くと、手入力なしで同じアカウント＆履歴に入れます。")
+                st.code(_share_url, language=None)
+
+                st.markdown('<div class="set-sec">パスワード設定・変更</div>', unsafe_allow_html=True)
+                st.caption("別端末からIDとパスワードでログインしたい場合は、ここでパスワードを設定・更新してください。")
+                _new_pw1 = st.text_input("新しいパスワード（6文字以上）", type="password", key="pop_new_pw1")
+                _new_pw2 = st.text_input("確認用にもう一度入力", type="password", key="pop_new_pw2")
+                if st.button("パスワードを更新する", use_container_width=True, key="btn_update_pw_pop"):
+                    if _new_pw1 != _new_pw2:
+                        st.error("確認用のパスワードが一致しません。")
+                    else:
+                        _ok_pw, _msg_pw = update_user_password(_cur_login_u, _new_pw1)
+                        if _ok_pw:
+                            st.success(_msg_pw)
+                        else:
+                            st.error(_msg_pw)
+
+        elif _sec == "general":
+            st.markdown('<div class="set-title">一般</div><div class="set-sub">AIの動作・記憶・回答の長さを調整します</div>', unsafe_allow_html=True)
             st.markdown('<div class="set-sec">AIの動作</div>', unsafe_allow_html=True)
             _us = load_user_settings(cur_user)
             st.session_state["sb_set_mem"] = _us["memory_enabled"]
@@ -5753,26 +7162,31 @@ def render_settings_page():
                       help="最近の相談テーマをAIに伝えて、これまでの流れを踏まえた回答にします")
             st.radio("回答の長さ", ANSWER_STYLES, key="sb_set_style", on_change=_on_user_setting_change, horizontal=True)
             st.caption("これらの設定と、AIが覚えた内容は、あなたのアカウントだけに保存されます。")
-            st.divider()
-            st.markdown('<div class="set-sec">規約とポリシー</div>', unsafe_allow_html=True)
-            _sb_legal_c1, _sb_legal_c2 = st.columns(2)
-            with _sb_legal_c1:
-                if st.button("利用規約", key="sb_show_terms", use_container_width=True):
-                    show_terms_dialog()
-            with _sb_legal_c2:
-                if st.button("プライバシーポリシー", key="sb_show_privacy", use_container_width=True):
-                    show_privacy_dialog()
 
-        with tab_memory:
-            st.markdown('<div class="set-sec">射手カルテ</div>', unsafe_allow_html=True)
+        elif _sec == "appearance":
+            st.markdown('<div class="set-title">外観・文字サイズ</div><div class="set-sub">画面の配色テーマと文字の大きさを変更できます</div>', unsafe_allow_html=True)
+            st.markdown('<div class="set-sec">表示設定</div>', unsafe_allow_html=True)
+            st.radio("表示テーマ", THEME_CHOICES, key="ui_theme", horizontal=True, on_change=save_ui_theme)
+            _saved_fs = st.session_state.get("sb_font_size_choice") or load_user_font_size(cur_user)
+            _fs_idx = FONT_SIZE_OPTIONS.index(_saved_fs) if _saved_fs in FONT_SIZE_OPTIONS else 1
+            st.radio(
+                "文字の大きさ:",
+                options=FONT_SIZE_OPTIONS,
+                index=_fs_idx,
+                key="sb_font_size_choice",
+                on_change=save_user_font_size,
+            )
+
+        elif _sec == "personalize":
+            st.markdown('<div class="set-title">パーソナライズ</div><div class="set-sub">射手カルテ・AIが覚えた情報・カスタム指示を設定します</div>', unsafe_allow_html=True)
+            st.markdown('<div class="set-sec">射手カルテ（段位・称号・記憶）</div>', unsafe_allow_html=True)
             st.caption("AIが対話から覚えた情報です。")
             if not load_user_settings(cur_user)["memory_enabled"]:
-                st.warning("メモリーがOFFです。AIはカルテを参照しません（「設定」タブの「AIの動作」で変更できます）。")
-            # 段位：選ぶとカルテに保存され、AIが毎回の回答で覚えている情報として使う
+                st.warning("メモリーがOFFです。AIはカルテを参照しません（「一般」タブで変更できます）。")
             _cur_rank = get_user_rank(cur_user)
             _rank_opts = [c for c in RANK_CHOICES if c != RANK_UNSET]
             if _cur_rank != RANK_UNSET and _cur_rank not in _rank_opts:
-                _rank_opts.append(_cur_rank)  # AIが抽出した表記ゆれ対策
+                _rank_opts.append(_cur_rank)
             st.session_state["sb_rank_select"] = None if _cur_rank == RANK_UNSET else _cur_rank
             _pick_one("あなたの段位", _rank_opts, "sb_rank_select", _on_rank_change,
                       "タップして選択（もう一度タップで未設定）。選んだ段位はAIが覚えて、レベルに合わせた指導をします")
@@ -5786,9 +7200,9 @@ def render_settings_page():
             user_notes = load_user_memory(cur_user)
             if user_notes:
                 for idx, note in enumerate(user_notes):
-                    col_n1, col_n2 = st.columns([0.80, 0.20])
+                    col_n1, col_n2 = st.columns([0.85, 0.15])
                     with col_n1:
-                        st.markdown(f"<div style='font-size: 12px; padding: 4px 8px; background: var(--surface-3); border-radius: 6px; margin-bottom: 4px; color: var(--ink-primary); white-space: pre-wrap; word-break: break-word;'>📌 {html.escape(str(note))}</div>", unsafe_allow_html=True)
+                        st.markdown(f"<div style='font-size: 13px; padding: 6px 10px; background: var(--surface-3); border-radius: 8px; margin-bottom: 4px; color: var(--ink-primary); white-space: pre-wrap; word-break: break-word;'>📌 {html.escape(str(note))}</div>", unsafe_allow_html=True)
                     with col_n2:
                         if st.button("✕", key=f"del_mem_p_{idx}", help="削除"):
                             remove_user_memory_item(cur_user, idx)
@@ -5799,34 +7213,45 @@ def render_settings_page():
             else:
                 st.info("記憶はまだありません。")
 
-            st.text_area("追加する情報:", key="new_mem_pop", height=160,
+            st.text_area("追加する情報:", key="new_mem_pop", height=140,
                          placeholder="例:\n弓力14kg、直心II\n参段審査に向けて会の伸びを練習中\n早気が出やすい\n\n（改行すると、1行ずつ別の記憶として追加されます）")
             st.button("記憶を追加", use_container_width=True, key="add_mem_pop_btn", on_click=_add_memory_from_input)
 
-            st.divider()
-            st.markdown('<div class="set-sec">AIへの指示</div>', unsafe_allow_html=True)
+            st.markdown('<div class="set-sec">AIへの指示（カスタム指示）</div>', unsafe_allow_html=True)
             st.caption("AIへの前提知識や希望スタイル")
             cur_ci = load_custom_instructions(cur_user)
-            ci_prof = st.text_area("あなた自身について:", value=cur_ci.get("profile", ""), height=65, key="ci_p_pop")
-            ci_p = st.text_area("AIの応答スタイル:", value=cur_ci.get("response_pref", ""), height=65, key="ci_r_pop")
+            ci_prof = st.text_area("あなた自身について:", value=cur_ci.get("profile", ""), height=80, key="ci_p_pop")
+            ci_p = st.text_area("AIの応答スタイル:", value=cur_ci.get("response_pref", ""), height=80, key="ci_r_pop")
             if st.button("指示を保存", use_container_width=True, key="save_ci_pop"):
                 save_custom_instructions(cur_user, ci_prof, ci_p)
                 st.success("保存しました！")
                 time.sleep(0.3)
                 st.rerun()
 
-        with tab_appset:
+        elif _sec == "chats":
+            st.markdown('<div class="set-title">会話と履歴</div><div class="set-sub">現在開いている会話のエクスポートを行えます</div>', unsafe_allow_html=True)
+            st.markdown('<div class="set-sec">会話のエクスポート</div>', unsafe_allow_html=True)
             if "messages" in st.session_state and st.session_state.messages:
                 export_txt = export_session_to_text(st.session_state.messages)
                 st.download_button(
-                    label="会話をテキストで保存",
+                    label="現在の会話をテキストで保存",
                     data=export_txt,
                     file_name=f"弓道AIチャット_{time.strftime('%Y%m%d_%H%M')}.txt",
                     mime="text/plain",
-                    use_container_width=True
+                    use_container_width=True,
                 )
-            # 履歴の一括削除（確認チェック付き）
-            st.divider()
+            else:
+                st.info("現在表示中の会話にメッセージがありません。チャットを開いた状態で再度お試しください。")
+
+        elif _sec == "data":
+            st.markdown('<div class="set-title">データコントロール</div><div class="set-sub">会話履歴の削除やアップロードメディアの取り扱い</div>', unsafe_allow_html=True)
+            st.markdown('<div class="set-sec">メディアの保護</div>', unsafe_allow_html=True)
+            st.markdown("""
+            <div style="background-color: transparent; border: 1px dashed var(--border-strong); border-radius: 10px; padding: 12px 14px; font-size: 13px; color: var(--ink-secondary); margin-top: 6px;">
+                🛡️ アップロードされた動画・画像はAI解析直後にサーバーおよび一時領域から完全シュレッダー抹消されます。
+            </div>
+            """, unsafe_allow_html=True)
+            st.markdown('<div class="set-sec">履歴の一括削除</div>', unsafe_allow_html=True)
             confirm_wipe = st.checkbox("すべての履歴を削除することを確認しました", key="confirm_wipe_all_history")
             if st.button("履歴をすべて削除", icon=":material/delete_sweep:", use_container_width=True,
                          key="btn_wipe_all_history", disabled=not confirm_wipe):
@@ -5836,85 +7261,92 @@ def render_settings_page():
                 st.session_state.messages = []
                 st.session_state.pop("confirm_wipe_all_history", None)
                 st.rerun()
-            st.markdown("""
-            <div style="background-color: transparent; border: 1px dashed var(--border-strong); border-radius: 8px; padding: 10px; font-size: 11.5px; color: var(--ink-secondary); margin-top: 8px;">
-                🛡️ 動画・画像は分析直後に完全シュレッダー抹消されます。
-            </div>
-            """, unsafe_allow_html=True)
 
-        # ── 他端末引き継ぎ・ログイン共有（同じ履歴を別端末で見る） ──
-        _cur_login_u = st.session_state.get("logged_in_user", "")
-        if _cur_login_u and not st.session_state.get("is_guest"):
-            st.divider()
-            st.markdown('<div class="set-sec">他の端末で使う</div>', unsafe_allow_html=True)
-            if is_supabase_enabled():
-                st.caption(f"🟢 クラウド自動保存中（ID: `{_cur_login_u}`）")
-                if st.button("最新の履歴を同期", use_container_width=True, key="btn_sync_cloud_now"):
-                    _sync_ok = sync_user_cloud_data(_cur_login_u, force=True)
-                    if _sync_ok:
-                        _reloaded = load_session_messages(st.session_state.get("current_session_id", ""))
-                        if _reloaded is not None:
-                            st.session_state.messages = _reloaded
-                        st.toast("クラウドから最新の会話・設定を同期しました！")
-                        st.rerun()
+        elif _sec == "feedback":
+            st.markdown('<div class="set-title">フィードバック・ご要望</div><div class="set-sub">不具合の報告、改善のご要望、射形解析へのご意見を開発者へ直接お届けします</div>', unsafe_allow_html=True)
+            with st.form("user_feedback_form", clear_on_submit=True):
+                _fb_cat = st.selectbox(
+                    "種別",
+                    ["機能のご要望", "バグ・不具合の報告", "射形解析・精度について", "その他"],
+                    key="fb_form_category",
+                )
+                _fb_msg = st.text_area(
+                    "内容（最大2000文字）",
+                    placeholder="例：動画の〇〇の部分をもっと詳しく見たい、□□の画面で文字が見づらい など",
+                    height=140,
+                    max_chars=2000,
+                    key="fb_form_message",
+                )
+                _fb_contact = st.text_input(
+                    "返信先・お名前（任意）",
+                    placeholder="返信が必要な場合のみメールアドレス等をご記入ください",
+                    max_chars=120,
+                    key="fb_form_contact",
+                )
+                _fb_submitted = st.form_submit_button("開発者へ送信する", type="primary", use_container_width=True)
+            if _fb_submitted:
+                if not (_fb_msg or "").strip():
+                    st.warning("内容をご入力ください。")
+                else:
+                    _cur_u = "ゲスト" if st.session_state.get("is_guest") else (st.session_state.get("logged_in_user") or "guest")
+                    _res = submit_user_feedback(_cur_u, _fb_cat, _fb_msg, _fb_contact)
+                    if _res.get("ok"):
+                        st.success("フィードバックを開発者へ送信しました。ご協力ありがとうございます！")
                     else:
-                        st.error("クラウド同期に失敗しました。端末内の履歴は保持されています。")
+                        st.error("送信に失敗しました。時間をおいて再度お試しください。")
+
+            st.markdown('<div class="set-sec">開発者用受信箱</div>', unsafe_allow_html=True)
+            _cur_admin_u = "" if st.session_state.get("is_guest") else (st.session_state.get("logged_in_user") or "")
+            if _is_feedback_admin(_cur_admin_u):
+                _inbox = load_user_feedback_inbox(limit=100)
+                st.caption(f"受信件数: **{len(_inbox)}件**（クラウド＋ローカル統合）")
+                if _inbox:
+                    _md_export = "\n".join(
+                        f"## [{e.get('category', 'その他')}] {e.get('created_at', '')} — {e.get('username', 'guest')}\n"
+                        + (f"- 連絡先: {e.get('contact')}\n" if e.get("contact") else "")
+                        + f"\n{e.get('message', '')}\n\n---\n"
+                        for e in _inbox
+                    )
+                    st.download_button(
+                        "受信箱をMarkdownで保存",
+                        data=_md_export,
+                        file_name=f"yumiqa_feedback_{time.strftime('%Y%m%d')}.md",
+                        mime="text/markdown",
+                        use_container_width=True,
+                        key="btn_dl_feedback_md",
+                    )
+                    for idx_fb, item in enumerate(_inbox[:30]):
+                        with st.expander(f"[{item.get('category', 'その他')}] {item.get('created_at', '')} — {item.get('username', 'guest')}", expanded=(idx_fb < 3)):
+                            if item.get("contact"):
+                                st.caption(f"連絡先: {item.get('contact')}")
+                            st.write(item.get("message", ""))
+                else:
+                    st.info("まだユーザーからのフィードバックはありません。")
             else:
-                st.caption(f"🟡 ローカル保存モード（ID: `{_cur_login_u}`）")
-                st.warning("クラウド同期未設定のため、サーバー再起動や再デプロイ後の履歴復元は保証されません。")
-
-            _share_tok = _query_login_token() or issue_login_token(_cur_login_u, is_guest=False)
-            _share_url = f"https://aikyudo-6d3n8m5yhzqubjdnr4bbax.streamlit.app/?auth={_share_tok}"
-            st.caption("下のURLを別スマホ・PCで開くと、手入力なしで同じアカウント＆履歴に入れます。")
-            st.code(_share_url, language=None)
-
-            # ── パスワード設定・再設定（別PCでID/PWログインしたいとき用） ──
-            with st.expander("🔑 パスワードを設定・変更する"):
-                st.caption("別端末からIDとパスワードでログインしたい場合は、ここでパスワードを設定・更新してください。")
-                _new_pw1 = st.text_input("新しいパスワード（6文字以上）", type="password", key="pop_new_pw1")
-                _new_pw2 = st.text_input("確認用にもう一度入力", type="password", key="pop_new_pw2")
-                if st.button("パスワードを更新する", use_container_width=True, key="btn_update_pw_pop"):
-                    if _new_pw1 != _new_pw2:
-                        st.error("確認用のパスワードが一致しません。")
-                    else:
-                        _ok_pw, _msg_pw = update_user_password(_cur_login_u, _new_pw1)
-                        if _ok_pw:
-                            st.success(_msg_pw)
+                _admin_pw = _get_secret_or_env("ADMIN_PASSWORD")
+                if _admin_pw:
+                    _pw_in = st.text_input("管理者パスワードで受信箱を開く", type="password", key="admin_fb_pw_input")
+                    if st.button("受信箱を開く", key="btn_unlock_admin_fb"):
+                        import hmac
+                        if hmac.compare_digest((_pw_in or "").strip(), _admin_pw):
+                            st.session_state["_admin_feedback_unlocked"] = True
+                            st.rerun()
                         else:
-                            st.error(_msg_pw)
-
-        # ── ログアウト（どのタブからでも押せるよう、タブの外に配置） ──
-        
-        st.divider()
-        if st.button("ログアウト", use_container_width=True, key="btn_logout_pop"):
-            cur_tok = _query_login_token() or _browser_login_cookie()
-            revoke_login_token(cur_tok)
-            if "auth" in st.query_params:
-                del st.query_params["auth"]
-            if "_kt" in st.query_params:
-                del st.query_params["_kt"]
-            st.session_state["_cookie_clear"] = True
-            st.session_state["app_view"] = "chat"
-            st.session_state.authenticated = False
-            st.session_state.is_guest = False
-            st.session_state.logged_in_user = ""
-            st.session_state.font_size_choice = "大きめ (18px)"
-            st.session_state.messages = []
-            st.session_state.pop("_sb_synced_user", None)
-            if "current_session_id" in st.session_state:
-                del st.session_state["current_session_id"]
-            st.rerun()
+                            st.error("パスワードが一致しません。")
+                else:
+                    st.caption("※ 管理者向け：環境変数または `secrets.toml` に `ADMIN_USERNAMES` または `ADMIN_PASSWORD` を設定すると、この画面から全ユーザーのフィードバック一覧を確認できます（ローカル実行時は `logs/user_feedback_inbox.md` にも自動保存されます）。")
 
 
-# ==================== 射形動画・写真の撮影ガイドダイアログ ====================
+# ==================== 射形動画・写真の撮影ガイド & このAIでできることダイアログ ====================
 @st.dialog("📹 射形動画・写真の撮影のコツ＆診断手順")
 def show_video_diagnosis_guide():
     st.markdown("""
     #### 📱 AIが綺麗に分析できる撮影のコツ
     
-    1. **おすすめの撮影アングル**
+    1. **おすすめの撮影アングル（2視点同時解析にも対応！）**
        - **的正面（真横・勝手側）**: 胴造りの反り屈み、引分けの軌道、会の伸び合い、矢筋の通りが最も正確に解析できます。
        - **射手正面**: 左右の肩の水平度、両腕の張り合い、手の内の働きがよく分かります。
+       - **2視点同時アップロード**: 「射手正面」と「的正面（または真上）」の2ファイルを同時に添付すると、AI＋骨格計測が前後・左右・上下をステレオ統合して高精度3D再現します。
     
     2. **カメラの高さと距離**
        - **高さ**: 射手の腰〜胸の高さ（三脚や台に置くのがベスト）
@@ -5934,9 +7366,126 @@ def show_video_diagnosis_guide():
     if st.button("閉じる", type="primary", use_container_width=True):
         st.rerun()
 
-# ==================== 弓道AI道場 ナビゲーション（Linear / Apple Pro スタイル） ====================
-with st.sidebar:
+@st.dialog("✨ このAIでできること", width="large")
+def show_capabilities_dialog():
+    t_an, t_goal, t_lib, t_bio = st.tabs(["📹 射形解析", "🎯 稽古目標", "📖 射法八節", "🔬 生体力学"])
+    with t_an:
+        st.markdown("**射形動画・写真の3D解析**")
+        st.caption("画面下の入力欄の「＋」から動画や写真（MP4/PNG等）を添付して送信すると、AIが3D骨格アライメントと筋肉活動バランスを立体解析します。")
+        if st.button("📹 撮影のコツ・手順を詳しく見る", key="cap_open_vid_guide", use_container_width=True):
+            show_video_diagnosis_guide()
+    with t_goal:
+        st.markdown("**稽古目標**")
+        st.caption("目標を保存すると、AIがそれを把握した上で指導してくれます。")
+        _goal_user = st.session_state.get("logged_in_user", "default")
+        _existing_goals = [n for n in load_user_memory(_goal_user) if n.startswith("稽古目標:")]
+        _current_goal = _existing_goals[0].replace("稽古目標:", "").strip() if _existing_goals else ""
+        _new_goal = st.text_input("今日の稽古目標", value=_current_goal, placeholder="例: 会で3秒伸び合う", key="sb_sched_goal")
+        if st.button("目標を保存してAIに記憶させる", key="sb_save_sched", use_container_width=True, type="primary"):
+            if _new_goal.strip():
+                _notes = load_user_memory(_goal_user)
+                _notes = [n for n in _notes if not n.startswith("稽古目標:")]
+                _notes.append(f"稽古目標: {_new_goal.strip()}")
+                save_user_memory(_goal_user, _notes)
+                st.success(f"「{_new_goal.strip()}」をAIの記憶に保存しました！次のチャットから反映されます。")
+            else:
+                st.warning("目標を入力してください。")
+    with t_lib:
+        st.markdown("""
+        <div style='font-size: 13px; color: var(--ink-secondary); line-height: 1.95;'>
+        <b>1. 足踏み</b> : 両足を開く基本の土台<br>
+        <b>2. 胴造り</b> : 丹田に息を沈め姿勢を正す<br>
+        <b>3. 弓構え</b> : 取懸け・手の内・物見を整える<br>
+        <b>4. 打起し</b> : 静かに頭上へ持ち上げる<br>
+        <b>5. 引分け</b> : 左右均等に押し引き開く<br>
+        <b>6. 会</b> : 狙いと伸び合いの極致<br>
+        <b>7. 離れ</b> : 伸び合いの極まりで放たれる<br>
+        <b>8. 残心</b> : 姿勢と精神を保つ
+        </div>
+        """, unsafe_allow_html=True)
+    with t_bio:
+        st.markdown("**弓道生体力学エンジン**")
+        st.caption("筑波大・日本武道学会等の筋電図（EMG）・重心動揺・角見トルク力学知見エンジンと最新の学術論文検索が常時有効化されています。")
+    if st.button("閉じる", key="cap_dlg_close", use_container_width=True):
+        st.rerun()
 
+# ==================== 弓道AI道場 ナビゲーション（ChatGPT スタイル：チャット／設定 切替） ====================
+def _render_settings_sidebar():
+    """設定画面表示中（app_view == 'settings'）の左サイドバー：ChatGPT風カテゴリナビ"""
+    _cur_sec = st.session_state.get("settings_section", "account")
+    _cur_user = st.session_state.get("logged_in_user", "default")
+    _is_guest = bool(st.session_state.get("is_guest"))
+    try:
+        _disp = (load_users().get(_cur_user, {}) or {}).get("display_name") or _cur_user
+    except Exception:
+        _disp = _cur_user
+    if _is_guest:
+        _disp = "ゲスト"
+    _initial = (str(_disp).strip()[:1] or "U").upper()
+
+    st.markdown(
+        '<style>'
+        '#kyudo-sidebar-brand { display: none !important; }'
+        'section[data-testid="stSidebar"] .st-key-settings_back_sb button,'
+        'section[data-testid="stSidebar"] .st-key-settings_back_sb button > div {'
+        '  justify-content: flex-start !important; width: 100% !important; text-align: left !important;'
+        '}'
+        'section[data-testid="stSidebar"] .st-key-settings_back_sb button {'
+        '  background: transparent !important; border: 0 !important;'
+        '  box-shadow: none !important; min-height: 36px !important; padding: 0 8px !important; color: var(--ink-primary) !important;'
+        '}'
+        'section[data-testid="stSidebar"] .st-key-settings_back_sb button p { font-size: 14px !important; font-weight: 500 !important; color: var(--ink-primary) !important; }'
+        'section[data-testid="stSidebar"] .st-key-settings_nav_search [data-testid="stTextInputRootElement"] {'
+        '  border: 1px solid var(--border-subtle) !important; border-radius: 999px !important;'
+        '  background: var(--canvas) !important; min-height: 36px !important;'
+        '}'
+        '.sb-settings-group { font-size: 11.5px; font-weight: 600; color: var(--ink-muted); padding: 14px 10px 4px; }'
+        'section[data-testid="stSidebar"] [class*="st-key-set_nav_"] button,'
+        'section[data-testid="stSidebar"] [class*="st-key-set_nav_"] button > div {'
+        '  justify-content: flex-start !important; width: 100% !important; text-align: left !important;'
+        '}'
+        'section[data-testid="stSidebar"] [class*="st-key-set_nav_"] button {'
+        '  border: 0 !important; box-shadow: none !important;'
+        '  border-radius: 9px !important; min-height: 36px !important; padding: 0 10px !important;'
+        '  background: transparent !important; color: var(--ink-row) !important;'
+        '}'
+        'section[data-testid="stSidebar"] [class*="st-key-set_nav_"] button p { font-size: 13.5px !important; font-weight: 400 !important; }'
+        'section[data-testid="stSidebar"] [class*="st-key-set_nav_"] button:hover { background: var(--surface-2) !important; }'
+        f'section[data-testid="stSidebar"] .st-key-set_nav_{_cur_sec} button {{ background: var(--surface-3) !important; color: var(--ink-primary) !important; }}'
+        f'section[data-testid="stSidebar"] .st-key-set_nav_{_cur_sec} button p {{ font-weight: 500 !important; }}'
+        '</style>',
+        unsafe_allow_html=True,
+    )
+
+    st.button("アプリに戻る", key="settings_back_sb", icon=":material/arrow_back:", use_container_width=True, on_click=_close_settings)
+    _sq = st.text_input("検索", key="settings_nav_search", placeholder="検索", label_visibility="collapsed").strip().lower()
+
+    if not _sq or _sq in "プロフィール" or _sq in str(_disp).lower():
+        st.markdown('<div class="sb-settings-group">プロフィール</div>', unsafe_allow_html=True)
+        st.button(f"{_initial}  {_disp}", key="set_nav_profile", use_container_width=True,
+                  on_click=_select_settings_section, args=("account",))
+
+    for _grp_label, _grp_items in _SETTINGS_NAV_GROUPS:
+        _matched = [
+            (_k, _lbl, _ico) for (_k, _lbl, _ico) in _grp_items
+            if not _sq or (_sq in _lbl.lower()) or (_sq in _grp_label.lower())
+        ]
+        if not _matched:
+            continue
+        st.markdown(f'<div class="sb-settings-group">{html.escape(_grp_label)}</div>', unsafe_allow_html=True)
+        for _sec_key, _sec_label, _sec_icon in _matched:
+            st.button(
+                _sec_label,
+                key=f"set_nav_{_sec_key}",
+                icon=_sec_icon,
+                use_container_width=True,
+                on_click=_select_settings_section,
+                args=(_sec_key,),
+            )
+
+
+def _render_chat_sidebar():
+    """通常時の左サイドバー（検索・ピン留め・履歴・最下部アカウントメニュー）"""
     # ── ブランドヘッダー（YUMIQA アイコン + YUMIQA｜AI弓道分析）：JSでサイドバーヘッダーに移動 ───
     _sb_yumiqa_b64 = get_asset_base64("yumiqa_icon.png")
     _sb_img_src = f"data:image/png;base64,{_sb_yumiqa_b64}" if _sb_yumiqa_b64 else "/app/static/icon-192.png"
@@ -6006,53 +7555,6 @@ with st.sidebar:
         st.session_state.messages = []
         st.session_state["app_view"] = "chat"
         st.rerun()
-
-    # ── 📹 動画診断 ──────────────────────────────────────────
-    if st.button("📹 動画診断（撮影のコツ・手順）", key="sidebar_video_diag_btn", use_container_width=True):
-        show_video_diagnosis_guide()
-
-    # ── できること（解析・稽古目標・射法八節・生体力学を1つに集約） ──────
-    cur_c = st.session_state.get("current_selected_char", list(CHARACTERS.keys())[0])
-    c_info = CHARACTERS.get(cur_c, list(CHARACTERS.values())[0])
-    with st.popover("このAIでできること", icon=":material/auto_awesome:", use_container_width=True):
-        t_an, t_goal, t_lib, t_bio = st.tabs(["📹 射形解析", "🎯 稽古目標", "📖 射法八節", "🔬 生体力学"])
-        with t_an:
-            st.markdown("**射形動画・写真の3D解析**")
-            st.caption("画面下の入力欄の「＋」から動画や写真（MP4/PNG等）を添付して送信すると、AIが3D骨格アライメントと筋肉活動バランスを立体解析します。")
-        with t_goal:
-            st.markdown("**稽古目標**")
-            st.caption("目標を保存すると、AIがそれを把握した上で指導してくれます。")
-            _goal_user = st.session_state.get("logged_in_user", "default")
-            # 既存の稽古目標メモリを取得して初期値に表示
-            _existing_goals = [n for n in load_user_memory(_goal_user) if n.startswith("稽古目標:")]
-            _current_goal = _existing_goals[0].replace("稽古目標:", "").strip() if _existing_goals else ""
-            _new_goal = st.text_input("今日の稽古目標", value=_current_goal, placeholder="例: 会で3秒伸び合う", key="sb_sched_goal")
-            if st.button("目標を保存してAIに記憶させる", key="sb_save_sched", use_container_width=True, type="primary"):
-                if _new_goal.strip():
-                    # 既存の稽古目標エントリを削除してから新しいものを追加（上書き）
-                    _notes = load_user_memory(_goal_user)
-                    _notes = [n for n in _notes if not n.startswith("稽古目標:")]
-                    _notes.append(f"稽古目標: {_new_goal.strip()}")
-                    save_user_memory(_goal_user, _notes)
-                    st.success(f"「{_new_goal.strip()}」をAIの記憶に保存しました！次のチャットから反映されます。")
-                else:
-                    st.warning("目標を入力してください。")
-        with t_lib:
-            st.markdown("""
-            <div style='font-size: 12.5px; color: var(--ink-secondary); line-height: 1.9;'>
-            <b>1. 足踏み</b> : 両足を開く基本の土台<br>
-            <b>2. 胴造り</b> : 丹田に息を沈め姿勢を正す<br>
-            <b>3. 弓構え</b> : 取懸け・手の内・物見を整える<br>
-            <b>4. 打起し</b> : 静かに頭上へ持ち上げる<br>
-            <b>5. 引分け</b> : 左右均等に押し引き開く<br>
-            <b>6. 会</b> : 狙いと伸び合いの極致<br>
-            <b>7. 離れ</b> : 伸び合いの極まりで放たれる<br>
-            <b>8. 残心</b> : 姿勢と精神を保つ
-            </div>
-            """, unsafe_allow_html=True)
-        with t_bio:
-            st.markdown("**弓道生体力学プラグイン**")
-            st.caption("筑波大・日本武道学会等の筋電図（EMG）・重心動揺・角見トルク力学知見エンジンが常時有効化されています。")
 
     # ── ピン留め：履歴からピン留めしたチャットがある時だけ表示 ──
     render_custom_sidebar_section("pins", "ピン留め", ":material/push_pin:")
@@ -6129,7 +7631,6 @@ with st.sidebar:
                                     st.session_state.messages = []
                             st.rerun()
 
-
         # ── 「もっと見る」／「表示を減らす」（検索中は全件表示なので出さない） ──
         if not _q.strip():
             _remaining = len(all_sess) - len(_shown)
@@ -6140,26 +7641,73 @@ with st.sidebar:
                 st.button("表示を減らす", key="hist_show_less", icon=":material/expand_less:",
                           use_container_width=True, on_click=_hist_show_less)
 
-    # ── スペーサー（＋「設定」ボタンのスタイルを同梱） ──────────────────────
-    _sb_set_active = (st.session_state.get("app_view") == "settings")
+    # ── 最下部固定：アカウントバー＆ポップオーバーメニュー（ChatGPTスタイル） ──
+    cur_user = st.session_state.get("logged_in_user", "default")
+    _is_guest = bool(st.session_state.get("is_guest"))
+    try:
+        _disp_raw = (load_users().get(cur_user, {}) or {}).get("display_name") or cur_user
+    except Exception:
+        _disp_raw = cur_user
+    disp_name = "ゲスト" if _is_guest else (_disp_raw if _disp_raw and _disp_raw != "default" else "archer")
+    _initial = (str(disp_name).strip()[:1] or "U").upper()
+    _safe_init = re.sub(r"[^0-9A-Za-zぁ-んァ-ヶ一-龥]", "", _initial)[:1] or "Y"
+    _acc_sub = "ゲスト（一時利用）" if _is_guest else ("クラウド自動保存" if is_supabase_enabled() else "ローカル保存")
+    _acc_short = "ゲスト" if _is_guest else ("クラウド保存" if is_supabase_enabled() else "ローカル保存")
+
     st.markdown(
-        '<div style="margin-top: 24px;"></div><style>'
-        'section[data-testid="stSidebar"] .st-key-sidebar_settings_btn button{justify-content:flex-start !important;min-height:40px !important;'
-        'padding:0 10px !important;border-radius:9px !important;border:0 !important;box-shadow:none !important;color:var(--ink-row) !important;'
-        'background:' + ('var(--surface-3)' if _sb_set_active else 'transparent') + ' !important;}'
-        'section[data-testid="stSidebar"] .st-key-sidebar_settings_btn button p{font-size:13px !important;font-weight:400 !important;}'
+        '<style>'
+        'section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopoverButton"]::before,'
+        'section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopover"] button::before {'
+        f'  content: "{_safe_init}";'
+        '  width: 30px; height: 30px; border-radius: 9999px;'
+        '  background: var(--shu); color: var(--on-accent);'
+        '  display: inline-flex; align-items: center; justify-content: center;'
+        '  font-size: 12.5px; font-weight: 700; flex-shrink: 0; margin-right: 10px;'
+        '}'
+        'section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopoverButton"] [data-testid="stMarkdownContainer"],'
+        'section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopover"] button [data-testid="stMarkdownContainer"] {'
+        '  display: flex !important; flex-direction: column !important; align-items: flex-start !important;'
+        '  text-align: left !important; line-height: 1.25 !important;'
+        '}'
+        'section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopoverButton"] [data-testid="stMarkdownContainer"]::after,'
+        'section[data-testid="stSidebar"] .st-key-sb_account [data-testid="stPopover"] button [data-testid="stMarkdownContainer"]::after {'
+        f'  content: "{_acc_short}";'
+        '  font-size: 11px; font-weight: 400; color: var(--ink-muted); margin-top: 2px; line-height: 1.2;'
+        '}'
         '</style>',
         unsafe_allow_html=True,
     )
-
-    # ── 最下部：ユーザープロフィール ────────────────────────────
-    cur_user = st.session_state.get("logged_in_user", "default")
-    disp_name = "ゲスト" if st.session_state.get("is_guest") else (cur_user if cur_user and cur_user != "default" else "archer")
-    user_id_num = f"{abs(hash(cur_user)) % 10000:04d}"
-
-    # 設定（アカウント・射手カルテ・AIへの指示・会話）：サイドバーの最下部に固定し、押すとメイン領域に設定ページを開く
     with st.container(key="sb_account"):
-        st.button("設定", key="sidebar_settings_btn", icon=":material/tune:", use_container_width=True, on_click=_open_settings)
+        with st.popover(f"{disp_name}", use_container_width=True):
+            st.markdown(
+                f'<div class="sb-acc-head">'
+                f'<div class="sb-acc-avatar">{html.escape(_initial)}</div>'
+                f'<div><div class="sb-acc-name">{html.escape(str(disp_name))}</div>'
+                f'<div class="sb-acc-sub">{html.escape(_acc_sub)}</div></div>'
+                f'</div>'
+                f'<div class="sb-acc-sep"></div>',
+                unsafe_allow_html=True,
+            )
+            if st.button("動画撮影のコツ", key="acc_menu_video_guide", icon=":material/videocam:", use_container_width=True):
+                show_video_diagnosis_guide()
+            if st.button("このAIでできること", key="acc_menu_capabilities", icon=":material/auto_awesome:", use_container_width=True):
+                show_capabilities_dialog()
+            st.button("設定", key="acc_menu_settings", icon=":material/settings:", use_container_width=True, on_click=_open_settings)
+            st.button("フィードバック・ご要望", key="acc_menu_feedback", icon=":material/feedback:", use_container_width=True, on_click=_select_settings_section, args=("feedback",))
+            st.markdown('<div class="sb-acc-sep"></div>', unsafe_allow_html=True)
+            if st.button("利用規約", key="acc_menu_terms", icon=":material/description:", use_container_width=True):
+                show_terms_dialog()
+            if st.button("プライバシーポリシー", key="acc_menu_privacy", icon=":material/privacy_tip:", use_container_width=True):
+                show_privacy_dialog()
+            st.markdown('<div class="sb-acc-sep"></div>', unsafe_allow_html=True)
+            st.button("ログアウト", key="acc_menu_logout", icon=":material/logout:", use_container_width=True, on_click=_perform_logout)
+
+
+with st.sidebar:
+    if st.session_state.get("app_view") == "settings":
+        _render_settings_sidebar()
+    else:
+        _render_chat_sidebar()
 
 # ==================== サイドバーの右クリックメニュー（履歴・ピン留め・プロジェクト） ====================
 # Streamlit には右クリックメニューの機能がないため、親ページに小さなJSを1回だけ注入し、
@@ -6330,15 +7878,15 @@ def render_sidebar_context_menu():
     )
     # components.html は非推奨のため、st.iframe があればそちらを優先（旧バージョンはフォールバック）
     try:
-        if hasattr(st, "iframe"):
-            st.iframe(loader, height=1)
-        else:
-            components.html(loader, height=0)
+        with st.container(key="sb_ctx_iframe_slot"):
+            if hasattr(st, "iframe"):
+                st.iframe(loader, height=1)
+            else:
+                components.html(loader, height=0)
     except Exception:
         pass
 
-with st.sidebar:
-    render_sidebar_context_menu()
+render_sidebar_context_menu()
 
 # 設定ページ（SVG「AI chat — 設定」準拠）：開いているときはチャット本体を描画せずにここで終了
 if st.session_state.get("app_view") == "settings":
@@ -6374,74 +7922,79 @@ selected_char = st.session_state.get("current_selected_char", list(CHARACTERS.ke
 char_info = CHARACTERS[selected_char]
 st.markdown("<div style='margin-bottom: 16px;'></div>", unsafe_allow_html=True)
 
+def _build_chat_prompt(user_input: str, char_name: str, is_regenerate: bool, research_ctx: dict | None) -> str:
+    """学術調査・ブラウザ調査・蓄積学習知見・射手メモリを統合したチャットプロンプトを構築する"""
+    current_char = CHARACTERS[char_name]
+    system_instruction = current_char["prompt"]
+
+    contents = []
+    for m in st.session_state.messages[-6:]:
+        if m["role"] == "user":
+            contents.append(f"user: {m['content']}")
+        else:
+            past_char = m.get("char", char_name)
+            if past_char != char_name:
+                contents.append(f"model: （参考：{past_char}による過去の回答）{m['content']}")
+            else:
+                contents.append(f"model: {m['content']}")
+    contents.append(f"user: {user_input}")
+
+    char_switch_note = ""
+    last_asst = next((m for m in reversed(st.session_state.messages) if m["role"] == "assistant"), None)
+    if last_asst and last_asst.get("char", char_name) != char_name:
+        char_switch_note = (
+            f"\n\n【⚠️ キャラクター切替】\n"
+            f"先ほどまでは「{last_asst.get('char')}」が対応していましたが、"
+            f"今からあなた「{char_name}」が担当します。\n"
+            f"あなた自身のキャラクター設定・口調・視点で必ず回答してください。"
+            f"前のキャラクターの話し方や表現を引き継がないこと。\n"
+        )
+
+    memory_section = build_memory_prompt_section(st.session_state.get("logged_in_user", "default"))
+    custom_instructions = build_custom_instructions_prompt(st.session_state.get("logged_in_user", "default"))
+
+    regen_instruction = ""
+    if is_regenerate:
+        regen_instruction = (
+            "\n\n【★別の角度からの再生成リクエスト】\n"
+            "射手から『別の視点・アプローチから再指導してほしい』とリクエストされました。\n"
+            "先ほどとは異なる着眼点（例: 呼吸や丹田の意識、別の関節・身体部位の連動、心構え、道場ですぐ試せる別の練習ドリルなど）から、"
+            "射手に新しい気づきを与える新鮮な切り口で温かくアドバイスしてください。\n"
+        )
+
+    feedback_hint = build_learning_feedback_hint()
+    research_hint = build_learned_research_hint(research_ctx)
+    return (
+        f"{research_hint}"
+        f"【弓道の科学的論文・生体力学研究文献知見（補足知識ベース）】\n"
+        f"{KYUDO_SCIENTIFIC_EVIDENCE}\n\n"
+        f"{feedback_hint}"
+        f"{memory_section}"
+        f"{custom_instructions}"
+        f"{char_switch_note}"
+        f"{regen_instruction}"
+        f"【設定・役割（上記で調査した学術論文・Web知見を根拠にしつつ、生体力学・骨格アライメントの説明は身体の専門知識がない人にも直感的にわかる日常の言葉に言い換えて回答してください。弓道用語はそのまま使ってかまいません）】\n"
+        f"{system_instruction}\n\n"
+        f"{custom_instructions}"
+        f"{memory_section}"
+        f"【会話内容】\n" + "\n".join(contents)
+    )
+
+
 # 応答生成関数（テキスト用）
 def generate_response(user_input: str, char_name: str, api_key: str, is_regenerate: bool = False) -> str:
-    current_char = CHARACTERS[char_name]
-    
-    # Gemini APIキーがある場合、本物のGeminiを呼び出す
+    model_candidates = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"]
     if api_key:
         try:
-            client = genai.Client(api_key=api_key)
-            system_instruction = current_char["prompt"]
-            
-            # 会話履歴をコンテキストとして構築（別キャラの発言は口調を引き継がせない）
-            contents = []
-            for m in st.session_state.messages[-6:]:
-                if m["role"] == "user":
-                    contents.append(f"user: {m['content']}")
-                else:
-                    past_char = m.get("char", char_name)
-                    if past_char != char_name:
-                        contents.append(f"model: （参考：{past_char}による過去の回答）{m['content']}")
-                    else:
-                        contents.append(f"model: {m['content']}")
-            contents.append(f"user: {user_input}")
+            client = _create_gemini_client(api_key)
+            research_ctx = _research_kyudo_for_query(user_input)
+            prompt_text = _build_chat_prompt(user_input, char_name, is_regenerate, research_ctx)
 
-            # キャラクター切替の明示
-            char_switch_note = ""
-            last_asst = next((m for m in reversed(st.session_state.messages) if m["role"] == "assistant"), None)
-            if last_asst and last_asst.get("char", char_name) != char_name:
-                char_switch_note = (
-                    f"\n\n【⚠️ キャラクター切替】\n"
-                    f"先ほどまでは「{last_asst.get('char')}」が対応していましたが、"
-                    f"今からあなた「{char_name}」が担当します。\n"
-                    f"あなた自身のキャラクター設定・口調・視点で必ず回答してください。"
-                    f"前のキャラクターの話し方や表現を引き継がないこと。\n"
-                )
-
-            memory_section = build_memory_prompt_section(st.session_state.get("logged_in_user", "default"))
-            custom_instructions = build_custom_instructions_prompt(st.session_state.get("logged_in_user", "default"))
-            
-            regen_instruction = ""
-            if is_regenerate:
-                regen_instruction = (
-                    "\n\n【★別の角度からの再生成リクエスト】\n"
-                    "射手から『別の視点・アプローチから再指導してほしい』とリクエストされました。\n"
-                    "先ほどとは異なる着眼点（例: 呼吸や丹田の意識、別の関節・身体部位の連動、心構え、道場ですぐ試せる別の練習ドリルなど）から、"
-                    "射手に新しい気づきを与える新鮮な切り口で温かくアドバイスしてください。\n"
-                )
-
-            feedback_hint = build_learning_feedback_hint()
-            prompt_text = (
-                f"【弓道の科学的論文・生体力学研究文献知見（必読・回答の科学的根拠）】\n"
-                f"{KYUDO_SCIENTIFIC_EVIDENCE}\n\n"
-                f"{feedback_hint}"
-                f"{memory_section}"
-                f"{custom_instructions}"
-                f"{char_switch_note}"
-                f"{regen_instruction}"
-                f"【設定・役割（必ず上記科学的エビデンスを頭に入れつつ、生体力学・骨格アライメントの説明は身体の専門知識がない人にも直感的にわかる日常の言葉に言い換えて回答してください。弓道用語はそのまま使ってかまいません）】\n"
-                f"{system_instruction}\n\n"
-                f"{custom_instructions}"
-                f"{memory_section}"
-                f"【会話内容】\n" + "\n".join(contents)
-            )
-
-            # 最新の高速モデルを順に試行
-            model_candidates = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"]
             response_text = None
             last_err = None
-            
+            seen_urls = set()
+            extra_web_sources = []
+            extra_queries = []
             temp_setting = 0.85 if is_regenerate else 0.7
             for m_name in model_candidates:
                 for use_search in (True, False):
@@ -6451,9 +8004,9 @@ def generate_response(user_input: str, char_name: str, api_key: str, is_regenera
                             contents=prompt_text,
                             config=_build_search_config(temperature=temp_setting, use_search=use_search),
                         )
+                        _collect_grounding_from_response(response, seen_urls, extra_web_sources, extra_queries)
                         if response.text:
-                            sources_md = _extract_grounding_sources(response)
-                            response_text = response.text + sources_md
+                            response_text = response.text
                             break
                     except Exception as e:
                         last_err = e
@@ -6461,16 +8014,28 @@ def generate_response(user_input: str, char_name: str, api_key: str, is_regenera
                 if response_text:
                     break
 
-            
             if response_text:
-                return response_text
+                sources_md = _finalize_research_context(
+                    research_ctx, extra_web_sources, extra_queries, user_input, response_text, "chat", char_name
+                )
+                return response_text + sources_md
             elif last_err:
                 raise last_err
         except Exception as e:
-            return f"⚠️ Gemini API呼び出し中にエラーが発生しました: {str(e)}\n\n（以下は知識ベースからの参考回答です）\n\n" + get_local_response(user_input, char_name)
+            research_ctx = _research_kyudo_for_query(user_input)
+            fallback_ans = get_local_response(user_input, char_name)
+            sources_md = _finalize_research_context(
+                research_ctx, [], [], user_input, fallback_ans, "chat", char_name
+            )
+            return f"⚠️ Gemini API呼び出し中にエラーが発生しました: {str(e)}\n\n（以下は知識ベースからの参考回答です）\n\n" + fallback_ans + sources_md
 
-    # APIキーがない、またはエラー時のローカル知識ベース応答
-    return get_local_response(user_input, char_name)
+    research_ctx = _research_kyudo_for_query(user_input)
+    fallback_ans = get_local_response(user_input, char_name)
+    sources_md = _finalize_research_context(
+        research_ctx, [], [], user_input, fallback_ans, "chat", char_name
+    )
+    return fallback_ans + sources_md
+
 
 def _yield_typewriter_chunks(text: str, chunk_size: int = 4, delay: float = 0.015):
     for start in range(0, len(text), chunk_size):
@@ -6479,83 +8044,60 @@ def _yield_typewriter_chunks(text: str, chunk_size: int = 4, delay: float = 0.01
             time.sleep(delay)
 
 
-def generate_response_stream(user_input: str, char_name: str, api_key: str, is_regenerate: bool = False):
+def generate_response_stream(
+    user_input: str,
+    char_name: str,
+    api_key: str,
+    is_regenerate: bool = False,
+    research_out: dict | None = None,
+    status_slot=None,
+):
     """ChatGPT風：リアルタイムに文字が流れるストリーミング応答ジェネレーター"""
-    current_char = CHARACTERS[char_name]
+    model_candidates = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"]
     if not api_key:
+        if status_slot is not None:
+            try:
+                status_slot.caption("🔎 学術論文を調査中…")
+            except Exception:
+                pass
+        research_ctx = _research_kyudo_for_query(user_input)
         local_ans = get_local_response(user_input, char_name)
         if is_regenerate:
             local_ans = f"（別の視点からのアドバイス）\n{local_ans}\n\n呼吸のリズムと身体の軸の意識を変えて稽古を重ねてみてください。"
+        sources_md = _finalize_research_context(
+            research_ctx, [], [], user_input, local_ans, "chat", char_name, research_out=research_out
+        )
         yield from _yield_typewriter_chunks(local_ans)
+        if sources_md:
+            yield sources_md
         return
 
+    research_ctx = {}
     try:
-        client = genai.Client(api_key=api_key)
-        system_instruction = current_char["prompt"]
-        
-        # 会話履歴をコンテキストとして構築
-        # ※ 異なるキャラクターが発言した過去の履歴はそのキャラの口調が混入しないよう
-        #   「（別のキャラクター名）が答えた内容:」として渡す
-        contents = []
-        for m in st.session_state.messages[-6:]:
-            if m["role"] == "user":
-                contents.append(f"user: {m['content']}")
-            else:
-                past_char = m.get("char", char_name)
-                if past_char != char_name:
-                    # 別キャラの発言 → 参考情報として渡すが口調は引き継がせない
-                    contents.append(f"model: （参考：{past_char}による過去の回答）{m['content']}")
-                else:
-                    contents.append(f"model: {m['content']}")
-        contents.append(f"user: {user_input}")
+        client = _create_gemini_client(api_key)
+        if status_slot is not None:
+            try:
+                status_slot.caption("🔎 弓道の学術論文・Web根拠を調査中…")
+            except Exception:
+                pass
+        research_ctx = _research_kyudo_for_query(user_input)
+        if status_slot is not None:
+            try:
+                status_slot.caption("考え中…")
+            except Exception:
+                pass
 
-        # キャラクター切替の明示（直前の発言が別キャラなら強調）
-        char_switch_note = ""
-        last_asst = next((m for m in reversed(st.session_state.messages) if m["role"] == "assistant"), None)
-        if last_asst and last_asst.get("char", char_name) != char_name:
-            char_switch_note = (
-                f"\n\n【⚠️ キャラクター切替】\n"
-                f"先ほどまでは「{last_asst.get('char')}」が対応していましたが、"
-                f"今からあなた「{char_name}」が担当します。\n"
-                f"あなた自身のキャラクター設定・口調・視点で必ず回答してください。"
-                f"前のキャラクターの話し方や表現を引き継がないこと。\n"
-            )
-        memory_section = build_memory_prompt_section(st.session_state.get("logged_in_user", "default"))
-        custom_instructions = build_custom_instructions_prompt(st.session_state.get("logged_in_user", "default"))
-        
-        regen_instruction = ""
-        if is_regenerate:
-            regen_instruction = (
-                "\n\n【★別の角度からの再生成リクエスト】\n"
-                "射手から『別の視点・アプローチから再指導してほしい』とリクエストされました。\n"
-                "先ほどとは異なる着眼点（例: 呼吸や丹田の意識、別の関節・身体部位の連動、心構え、道場ですぐ試せる別の練習ドリルなど）から、"
-                "射手に新しい気づきを与える新鮮な切り口で温かくアドバイスしてください。\n"
-            )
-
-        feedback_hint = build_learning_feedback_hint()
-        prompt_text = (
-            f"【弓道の科学的論文・生体力学研究文献知見（必読・回答の科学的根拠）】\n"
-            f"{KYUDO_SCIENTIFIC_EVIDENCE}\n\n"
-            f"{feedback_hint}"
-            f"{memory_section}"
-            f"{custom_instructions}"
-            f"{char_switch_note}"
-            f"{regen_instruction}"
-            f"【設定・役割（必ず上記科学的エビデンスを頭に入れつつ、生体力学・骨格アライメントの説明は身体の専門知識がない人にも直感的にわかる日常の言葉に言い換えて回答してください。弓道用語はそのまま使ってかまいません）】\n"
-            f"{system_instruction}\n\n"
-            f"{custom_instructions}"
-            f"{memory_section}"
-            f"【会話内容】\n" + "\n".join(contents)
-        )
-
-        model_candidates = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"]
+        prompt_text = _build_chat_prompt(user_input, char_name, is_regenerate, research_ctx)
         temp_setting = 0.88 if is_regenerate else 0.7
         last_err = None
         for m_name in model_candidates:
             for use_search in (True, False):
                 text_buffer = []
+                full_text_parts = []
                 candidate_had_text = False
-                last_chunk_obj = None
+                seen_urls = set()
+                extra_web_sources = []
+                extra_queries = []
                 try:
                     response = client.models.generate_content_stream(
                         model=m_name,
@@ -6565,10 +8107,11 @@ def generate_response_stream(user_input: str, char_name: str, api_key: str, is_r
                     buffered_length = 0
                     last_yield = time.monotonic()
                     for chunk in response:
-                        last_chunk_obj = chunk
+                        _collect_grounding_from_response(chunk, seen_urls, extra_web_sources, extra_queries)
                         if chunk.text:
                             candidate_had_text = True
                             text_buffer.append(chunk.text)
+                            full_text_parts.append(chunk.text)
                             buffered_length += len(chunk.text)
                             now = time.monotonic()
                             if buffered_length >= 6 or now - last_yield >= 0.02:
@@ -6579,7 +8122,16 @@ def generate_response_stream(user_input: str, char_name: str, api_key: str, is_r
                     if candidate_had_text:
                         if text_buffer:
                             yield "".join(text_buffer)
-                        sources_md = _extract_grounding_sources(last_chunk_obj)
+                        sources_md = _finalize_research_context(
+                            research_ctx,
+                            extra_web_sources,
+                            extra_queries,
+                            user_input,
+                            "".join(full_text_parts),
+                            "chat",
+                            char_name,
+                            research_out=research_out,
+                        )
                         if sources_md:
                             yield sources_md
                         return
@@ -6588,6 +8140,16 @@ def generate_response_stream(user_input: str, char_name: str, api_key: str, is_r
                     if text_buffer:
                         yield "".join(text_buffer)
                     if candidate_had_text:
+                        _finalize_research_context(
+                            research_ctx,
+                            extra_web_sources,
+                            extra_queries,
+                            user_input,
+                            "".join(full_text_parts),
+                            "chat",
+                            char_name,
+                            research_out=research_out,
+                        )
                         yield f"\n\n⚠️ 回答の途中でGeminiとの通信が途切れました: {e}"
                         return
                     last_err = e
@@ -6595,9 +8157,21 @@ def generate_response_stream(user_input: str, char_name: str, api_key: str, is_r
         if last_err:
             yield f"⚠️ Geminiで回答を生成できなかったため、ローカル参考回答を表示します。原因: {last_err}\n\n"
         local_ans = get_local_response(user_input, char_name)
+        sources_md = _finalize_research_context(
+            research_ctx, [], [], user_input, local_ans, "chat", char_name, research_out=research_out
+        )
         yield from _yield_typewriter_chunks(local_ans)
+        if sources_md:
+            yield sources_md
     except Exception as e:
+        if not research_ctx:
+            research_ctx = _research_kyudo_for_query(user_input)
+        sources_md = _finalize_research_context(
+            research_ctx, [], [], user_input, "", "chat", char_name, research_out=research_out
+        )
         yield f"⚠️ 応答ストリーミング中にエラーが発生しました: {str(e)}"
+        if sources_md:
+            yield sources_md
 
 
 def get_local_response(user_input: str, char_name: str) -> str:
@@ -6650,7 +8224,7 @@ def create_muscle_radar_chart(muscle_scores: dict):
                 linecolor='rgba(120,113,108,0.25)'
             ),
             angularaxis=dict(
-                tickfont=dict(size=11, color='rgba(120,113,108,1)', weight=600),
+                tickfont=dict(size=11, color='rgba(120,113,108,1)'),
                 gridcolor='rgba(120,113,108,0.25)',
                 linecolor='rgba(120,113,108,0.25)'
             ),
@@ -6703,63 +8277,142 @@ def create_3d_kyudo_skeleton(posture_params: dict, view_mode: str = "front"):
     kw_y = l_wrist_pos[1] + t_kw * (r_wrist_pos[1] - l_wrist_pos[1])
     kw_z = l_wrist_pos[2] + t_kw * (r_wrist_pos[2] - l_wrist_pos[2])
 
-    joints = {
-        "Head": [0.0 + tilt_roll*0.01, 0.0 + tilt_pitch*0.01, 1.70 * height_scale],
-        "Neck": [0.0 + tilt_roll*0.008, 0.0 + tilt_pitch*0.008, 1.50 * height_scale],
-        "Chest": [0.0 + tilt_roll*0.005, 0.0 + tilt_pitch*0.005, 1.35 * height_scale],
-        "Pelvis": [0.0, 0.0, 0.95 * height_scale],
-        # 押手（左腕：弓を押す側・矢の高さに合わせて水平に伸ばす）
-        "L_Shoulder": [0.22 * shoulder_width_scale, 0.0, 1.45 * height_scale],
-        "L_Elbow": [0.58 * arm_scale, oshide_angle_y * 0.5, 1.51 * height_scale],
-        "L_Wrist": l_wrist_pos,
-        # 妻手（右腕：弦を引く側・会・口割と同じ高さで水平に引き込む）
-        "R_Shoulder": [-0.22 * shoulder_width_scale, 0.0, 1.45 * height_scale],
-        "R_Elbow": [-0.55 * arm_scale, 0.12 + elbow_back_depth, (1.47 + elbow_offset) * height_scale],
-        "R_Wrist": r_wrist_pos,
-        # 下半身（足踏み・胴造り）
-        "L_Hip": [0.14 * shoulder_width_scale, 0.0, 0.90 * height_scale],
-        "L_Foot": [0.46 * height_scale, 0.0, 0.0],
-        "R_Hip": [-0.14 * shoulder_width_scale, 0.0, 0.90 * height_scale],
-        "R_Foot": [-0.46 * height_scale, 0.0, 0.0],
-        # 弓の上下末端（握り位置L_Wristの上が長く、下がやや短い和弓比率）
-        "Bow_Top": [0.95 * arm_scale, oshide_angle_y, 2.30 * height_scale],
-        "Bow_Bottom": [0.95 * arm_scale, oshide_angle_y, 0.25 * height_scale],
-        # 口割: 矢が上唇〜人中に触れる基準点（矢は地面と平行）
-        "Kuchiwari": [0.0, round(kw_y, 3), round(kw_z, 3)]
-    }
+    # 実測MediaPipe 3Dキーポイントがある場合はそのまま実測骨格を描画（従来チャット履歴は下のテンプレートで互換維持）
+    _req_joint_keys = (
+        "Head", "Neck", "Chest", "Pelvis",
+        "L_Shoulder", "L_Elbow", "L_Wrist",
+        "R_Shoulder", "R_Elbow", "R_Wrist",
+        "L_Hip", "L_Foot", "R_Hip", "R_Foot",
+        "Bow_Top", "Bow_Bottom", "Kuchiwari",
+    )
+    _measured = posture_params.get("measured_joints_3d")
+    if isinstance(_measured, dict) and all(
+        isinstance(_measured.get(jk), (list, tuple)) and len(_measured[jk]) == 3
+        for jk in _req_joint_keys
+    ):
+        joints = {jk: [float(v) for v in _measured[jk]] for jk in _req_joint_keys}
+    else:
+        joints = {
+            "Head": [0.0 + tilt_roll*0.01, 0.0 + tilt_pitch*0.01, 1.70 * height_scale],
+            "Neck": [0.0 + tilt_roll*0.008, 0.0 + tilt_pitch*0.008, 1.50 * height_scale],
+            "Chest": [0.0 + tilt_roll*0.005, 0.0 + tilt_pitch*0.005, 1.35 * height_scale],
+            "Pelvis": [0.0, 0.0, 0.95 * height_scale],
+            # 押手（左腕：弓を押す側・矢の高さに合わせて水平に伸ばす）
+            "L_Shoulder": [0.22 * shoulder_width_scale, 0.0, 1.45 * height_scale],
+            "L_Elbow": [0.58 * arm_scale, oshide_angle_y * 0.5, 1.51 * height_scale],
+            "L_Wrist": l_wrist_pos,
+            # 妻手（右腕：弦を引く側・会・口割と同じ高さで水平に引き込む）
+            "R_Shoulder": [-0.22 * shoulder_width_scale, 0.0, 1.45 * height_scale],
+            "R_Elbow": [-0.55 * arm_scale, 0.12 + elbow_back_depth, (1.47 + elbow_offset) * height_scale],
+            "R_Wrist": r_wrist_pos,
+            # 下半身（足踏み・胴造り）
+            "L_Hip": [0.14 * shoulder_width_scale, 0.0, 0.90 * height_scale],
+            "L_Foot": [0.46 * height_scale, 0.0, 0.0],
+            "R_Hip": [-0.14 * shoulder_width_scale, 0.0, 0.90 * height_scale],
+            "R_Foot": [-0.46 * height_scale, 0.0, 0.0],
+            # 弓の上下末端（握り位置L_Wristの上が長く、下がやや短い和弓比率）
+            "Bow_Top": [0.95 * arm_scale, oshide_angle_y, 2.30 * height_scale],
+            "Bow_Bottom": [0.95 * arm_scale, oshide_angle_y, 0.25 * height_scale],
+            # 口割: 矢が上唇〜人中に触れる基準点（矢は地面と平行）
+            "Kuchiwari": [0.0, round(kw_y, 3), round(kw_z, 3)]
+        }
     
-    # 骨格リンク定義
+    # 理想の「会」（正面：三重十文字 / 真上：第4のねらい）基準骨格の取得
+    _ideal_raw = posture_params.get("ideal_joints_3d")
+    if isinstance(_ideal_raw, dict) and all(
+        isinstance(_ideal_raw.get(jk), (list, tuple)) and len(_ideal_raw[jk]) == 3
+        for jk in _req_joint_keys
+    ):
+        ideal_joints = {jk: [float(v) for v in _ideal_raw[jk]] for jk in _req_joint_keys}
+    else:
+        _hs, _sw, _am = height_scale, shoulder_width_scale, arm_scale
+        _az, _ay = 1.53 * _hs, -0.10
+        ideal_joints = {
+            "Head": [0.0, 0.0, round(1.68 * _hs, 3)],
+            "Neck": [0.0, 0.0, round(1.50 * _hs, 3)],
+            "Chest": [0.0, 0.0, round(1.42 * _hs, 3)],
+            "Pelvis": [0.0, 0.0, round(0.90 * _hs, 3)],
+            "L_Shoulder": [round(0.21 * _sw, 3), 0.0, round(1.42 * _hs, 3)],
+            "L_Elbow": [round(0.56 * _am, 3), -0.05, round(1.48 * _hs, 3)],
+            "L_Wrist": [round(0.90 * _am, 3), _ay, round(_az, 3)],
+            "R_Shoulder": [round(-0.21 * _sw, 3), 0.0, round(1.42 * _hs, 3)],
+            "R_Elbow": [round(-0.56 * _am, 3), 0.08, round(1.49 * _hs, 3)],
+            "R_Wrist": [round(-0.18 * _sw, 3), _ay, round(_az + 0.005 * _hs, 3)],
+            "L_Hip": [round(0.13 * _sw, 3), 0.0, round(0.88 * _hs, 3)],
+            "L_Foot": [round(0.44 * _hs, 3), 0.0, 0.0],
+            "R_Hip": [round(-0.13 * _sw, 3), 0.0, round(0.88 * _hs, 3)],
+            "R_Foot": [round(-0.44 * _hs, 3), 0.0, 0.0],
+            "Bow_Top": [round(0.86 * _am, 3), _ay, round(2.32 * _hs, 3)],
+            "Bow_Bottom": [round(0.80 * _am, 3), _ay, round(0.42 * _hs, 3)],
+            "Kuchiwari": [0.0, _ay, round(_az + 0.003 * _hs, 3)],
+        }
+
+    def _bow_curve_pts(bow_bot, grip, bow_top, bulge_x: float = 0.14):
+        pts = []
+        for t in (0.0, 0.25, 0.5, 0.75, 1.0):
+            # 握り(grip)から下弭(bow_bot)
+            p = [bow_bot[i] * (1.0 - t) + grip[i] * t for i in range(3)]
+            p[0] += bulge_x * 0.75 * math.sin(math.pi * t)
+            pts.append(p)
+        for t in (0.25, 0.5, 0.75, 1.0):
+            # 握り(grip)から上弭(bow_top)
+            p = [grip[i] * (1.0 - t) + bow_top[i] * t for i in range(3)]
+            p[0] += bulge_x * math.sin(math.pi * t)
+            pts.append(p)
+        return pts
+
+    # 骨格リンク定義（和弓は曲線トレースで描画するため除く）
     bones = [
-        ("Head", "Neck", "#f43f5e", 6),
-        ("Neck", "Chest", "#7a8c82", 7),
-        ("Chest", "Pelvis", "#7a8c82", 8),
+        ("Head", "Neck", "#f43f5e", 5),
+        ("Neck", "Chest", "#7a8c82", 6),
+        ("Chest", "Pelvis", "#7a8c82", 7),
         # 押手リンク
-        ("Chest", "L_Shoulder", "#7a8c82", 6),
-        ("L_Shoulder", "L_Elbow", "#5b84c4", 6),
-        ("L_Elbow", "L_Wrist", "#5b84c4", 6),
+        ("Chest", "L_Shoulder", "#7a8c82", 5),
+        ("L_Shoulder", "L_Elbow", "#5b84c4", 5.5),
+        ("L_Elbow", "L_Wrist", "#5b84c4", 5.5),
         # 妻手リンク
-        ("Chest", "R_Shoulder", "#7a8c82", 6),
-        ("R_Shoulder", "R_Elbow", "#c58b3a", 6),
-        ("R_Elbow", "R_Wrist", "#c58b3a", 6),
+        ("Chest", "R_Shoulder", "#7a8c82", 5),
+        ("R_Shoulder", "R_Elbow", "#c58b3a", 5.5),
+        ("R_Elbow", "R_Wrist", "#c58b3a", 5.5),
         # 下半身リンク
-        ("Pelvis", "L_Hip", "#7a8c82", 6),
-        ("L_Hip", "L_Foot", "#7a8c82", 6),
-        ("Pelvis", "R_Hip", "#7a8c82", 6),
-        ("R_Hip", "R_Foot", "#7a8c82", 6),
-        # 弓幹
-        ("Bow_Bottom", "L_Wrist", "#8a6bb0", 4),
-        ("L_Wrist", "Bow_Top", "#8a6bb0", 4),
+        ("Pelvis", "L_Hip", "#7a8c82", 5),
+        ("L_Hip", "L_Foot", "#7a8c82", 5),
+        ("Pelvis", "R_Hip", "#7a8c82", 5),
+        ("R_Hip", "R_Foot", "#7a8c82", 5),
         # 矢（L_Wrist から 口割 → R_Wrist への水平ベクトル）
-        ("L_Wrist", "Kuchiwari", "#b8912f", 5),
-        ("Kuchiwari", "R_Wrist", "#b8912f", 5),
+        ("L_Wrist", "Kuchiwari", "#b8912f", 4),
+        ("Kuchiwari", "R_Wrist", "#b8912f", 4),
         # 弦（Bow_Top -> R_Wrist -> Bow_Bottom）
-        ("Bow_Top", "R_Wrist", "#a8a29e", 2),
-        ("R_Wrist", "Bow_Bottom", "#a8a29e", 2)
+        ("Bow_Top", "R_Wrist", "#a8a29e", 1.8),
+        ("R_Wrist", "Bow_Bottom", "#a8a29e", 1.8),
     ]
-    
+
     fig = go.Figure()
-    
-    # ボーンの描画
+
+    # 1) 理想の「会」基準シルエット（半透明緑の破線：正面三重十文字／第4のねらい）
+    ideal_bones = [
+        ("Head", "Neck"), ("Neck", "Chest"), ("Chest", "Pelvis"),
+        ("Chest", "L_Shoulder"), ("L_Shoulder", "L_Elbow"), ("L_Elbow", "L_Wrist"),
+        ("Chest", "R_Shoulder"), ("R_Shoulder", "R_Elbow"), ("R_Elbow", "R_Wrist"),
+        ("Pelvis", "L_Hip"), ("L_Hip", "L_Foot"), ("Pelvis", "R_Hip"), ("R_Hip", "R_Foot"),
+        ("L_Wrist", "R_Wrist"),
+    ]
+    ix, iy, iz = [], [], []
+    for s_k, e_k in ideal_bones:
+        p1, p2 = ideal_joints[s_k], ideal_joints[e_k]
+        ix.extend([p1[0], p2[0], None])
+        iy.extend([p1[1], p2[1], None])
+        iz.extend([p1[2], p2[2], None])
+    fig.add_trace(go.Scatter3d(
+        x=ix, y=iy, z=iz,
+        mode='lines',
+        line=dict(color='rgba(16, 185, 129, 0.45)', width=3, dash='dash'),
+        hoverinfo='none',
+        showlegend=True,
+        name="理想の会（基準：三重十文字／第4のねらい）"
+    ))
+
+    # 2) 実測骨格ボーンの描画
     for start, end, color, width in bones:
         p1 = joints[start]
         p2 = joints[end]
@@ -6772,83 +8425,121 @@ def create_3d_kyudo_skeleton(posture_params: dict, view_mode: str = "front"):
             hoverinfo='none',
             showlegend=False
         ))
-        
-    # 関節ポイントの描画（口割は別途強調表示するので除外）
-    joint_keys_all = list(joints.keys())
-    joint_keys_body = [k for k in joint_keys_all if k != "Kuchiwari"]
-    labels_body = ["頭", "頸", "胸", "丹田", "押手肩", "押手肘", "角見(押手)", "妻手肩", "妻手肘", "取懸け", "左腰", "左足", "右腰", "右足", "弓(本)", "弓(末)"]
+
+    # 和弓（曲線）を描画
+    bow_pts = _bow_curve_pts(joints["Bow_Bottom"], joints["L_Wrist"], joints["Bow_Top"])
+    fig.add_trace(go.Scatter3d(
+        x=[p[0] for p in bow_pts],
+        y=[p[1] for p in bow_pts],
+        z=[p[2] for p in bow_pts],
+        mode='lines',
+        line=dict(color='#8a6bb0', width=4.5),
+        hoverinfo='none',
+        showlegend=False
+    ))
+
+    # 3) 関節ポイント（重なり防止のため文字ラベルは主要ランドマークのみ、全関節名はホバー表示）
+    _hover_names = {
+        "Head": "頭（中心）", "Neck": "頸", "Chest": "胸", "Pelvis": "丹田",
+        "L_Shoulder": "押手肩", "L_Elbow": "押手肘", "L_Wrist": "角見(押手)",
+        "R_Shoulder": "妻手肩", "R_Elbow": "妻手肘", "R_Wrist": "取懸け",
+        "L_Hip": "左腰", "L_Foot": "左足", "R_Hip": "右腰", "R_Foot": "右足",
+        "Bow_Top": "弓(本弭)", "Bow_Bottom": "弓(末弭)",
+    }
+    _visible_labels = {
+        "Head": "頭", "L_Wrist": "押手", "R_Elbow": "妻手肘",
+        "R_Wrist": "取懸け", "L_Foot": "左足", "R_Foot": "右足",
+    }
+    joint_keys_body = [k for k in joints.keys() if k != "Kuchiwari"]
     jx = [joints[k][0] for k in joint_keys_body]
     jy = [joints[k][1] for k in joint_keys_body]
     jz = [joints[k][2] for k in joint_keys_body]
+    j_texts = [_visible_labels.get(k, "") for k in joint_keys_body]
+    j_hovers = [_hover_names.get(k, k) for k in joint_keys_body]
 
     fig.add_trace(go.Scatter3d(
         x=jx, y=jy, z=jz,
         mode='markers+text',
-        marker=dict(size=6, color='#2b4c7e'),
-        text=labels_body,
+        marker=dict(size=4.2, color='#2b4c7e'),
+        text=j_texts,
+        hovertext=j_hovers,
         textposition="top center",
-        textfont=dict(size=10, color='rgba(120,113,108,1)'),
+        textfont=dict(size=9.5, color='rgba(120,113,108,0.95)'),
         hoverinfo='text',
         showlegend=False
     ))
 
-    # 口割を専用マーカーで描画（赤系ダイヤモンド・他関節と同等サイズ）
+    # 口割を専用マーカーで描画（赤系ダイヤモンド）
     kw = joints["Kuchiwari"]
     fig.add_trace(go.Scatter3d(
         x=[kw[0]], y=[kw[1]], z=[kw[2]],
         mode='markers+text',
         marker=dict(
-            size=6,
+            size=5.0,
             color='#e11d48',
             symbol='diamond',
             line=dict(color='#fff1f2', width=1)
         ),
         text=["口割"],
-        textposition="bottom center",
-        textfont=dict(size=10, color='#e11d48', family='sans-serif'),
+        textposition="middle right",
+        textfont=dict(size=9.5, color='#e11d48', family='sans-serif'),
         hovertext="口割：矢が上唇〜人中に触れる基準点<br>毎回同じ高さに収めることで矢所が安定",
         hoverinfo='text',
         showlegend=True,
         name="口割（矢の高さ基準点）"
     ))
     
-    # 真上（俯瞰）ビュー時は肩・矢筋の基準ライン（y=0）、正面ビュー時は三重十文字の鉛直基準軸を表示
+    # 真上（俯瞰）ビュー時は肩・矢筋の基準ライン（y=-0.10）、それ以外は三重十文字の鉛直基準軸
     if view_mode == "top":
         x_limit = max(1.1, 1.05 * arm_scale)
         fig.add_trace(go.Scatter3d(
             x=[-x_limit, x_limit],
-            y=[0.0, 0.0],
-            z=[1.45 * height_scale, 1.45 * height_scale],
+            y=[-0.10, -0.10],
+            z=[1.53 * height_scale, 1.53 * height_scale],
             mode='lines',
-            line=dict(color='rgba(148, 163, 184, 0.65)', width=2, dash='dash'),
+            line=dict(color='rgba(148, 163, 184, 0.70)', width=2, dash='dot'),
             hoverinfo='none',
             showlegend=True,
-            name="基準線（的・肩の一直線）"
+            name="第4のねらい（矢筋基準線）"
         ))
     else:
         fig.add_trace(go.Scatter3d(
             x=[0.0, 0.0],
             y=[0.0, 0.0],
-            z=[0.0, 1.82 * height_scale],
+            z=[0.0, 1.85 * height_scale],
             mode='lines',
-            line=dict(color='rgba(16, 185, 129, 0.55)', width=2, dash='dash'),
+            line=dict(color='rgba(16, 185, 129, 0.45)', width=1.8, dash='dot'),
             hoverinfo='none',
             showlegend=True,
             name="三重十文字・鉛直基準軸"
         ))
 
-    x_range_max = max(1.25, 1.15 * arm_scale)
-    z_range_max = max(2.45, 2.35 * height_scale)
+    x_range_max = max(1.30, 1.18 * arm_scale, abs(joints["L_Wrist"][0]) + 0.25, abs(joints["R_Wrist"][0]) + 0.25)
+    z_range_max = max(2.68, joints["Bow_Top"][2] + 0.25, ideal_joints["Bow_Top"][2] + 0.25)
 
     if view_mode == "top":
         camera_cfg = dict(
-            eye=dict(x=0.0, y=-0.05, z=2.75),
+            eye=dict(x=0.0, y=-0.04, z=2.85),
             center=dict(x=0.0, y=0.0, z=0.0),
             up=dict(x=0.0, y=1.0, z=0.0)
         )
+    elif view_mode == "left_side":
+        # 押手側（的側 +X方向）から真横に見て、胴造りの反り・屈み・押手/弓の垂直線を確認
+        camera_cfg = dict(
+            eye=dict(x=2.85, y=0.0, z=0.18),
+            center=dict(x=0.0, y=0.0, z=-0.05),
+            up=dict(x=0.0, y=0.0, z=1.0)
+        )
+    elif view_mode == "right_side":
+        # 妻手（勝手側 -X方向）から真横に見て、妻手肘の収まり・張り出し・取り懸けの奥行きを確認
+        camera_cfg = dict(
+            eye=dict(x=-2.85, y=0.0, z=0.18),
+            center=dict(x=0.0, y=0.0, z=-0.05),
+            up=dict(x=0.0, y=0.0, z=1.0)
+        )
     else:
         camera_cfg = dict(
-            eye=dict(x=0.85, y=-2.75, z=0.20),
+            eye=dict(x=0.0, y=-2.85, z=0.18),
             center=dict(x=0.0, y=0.0, z=-0.05),
             up=dict(x=0.0, y=0.0, z=1.0)
         )
@@ -6856,14 +8547,14 @@ def create_3d_kyudo_skeleton(posture_params: dict, view_mode: str = "front"):
     fig.update_layout(
         scene=dict(
             xaxis=dict(title='左右', range=[-x_range_max, x_range_max], backgroundcolor='rgba(0,0,0,0)', gridcolor='rgba(120,113,108,0.25)', linecolor='rgba(120,113,108,0.25)', color='rgba(120,113,108,0.95)'),
-            yaxis=dict(title='前後', range=[-0.75, 0.75], backgroundcolor='rgba(0,0,0,0)', gridcolor='rgba(120,113,108,0.25)', linecolor='rgba(120,113,108,0.25)', color='rgba(120,113,108,0.95)'),
+            yaxis=dict(title='前後', range=[-0.85, 0.85], backgroundcolor='rgba(0,0,0,0)', gridcolor='rgba(120,113,108,0.25)', linecolor='rgba(120,113,108,0.25)', color='rgba(120,113,108,0.95)'),
             zaxis=dict(title='天地', range=[-0.15, z_range_max], backgroundcolor='rgba(0,0,0,0)', gridcolor='rgba(120,113,108,0.25)', linecolor='rgba(120,113,108,0.25)', color='rgba(120,113,108,0.95)'),
             camera=camera_cfg,
-            aspectratio=dict(x=1.25, y=0.75, z=1.35)
+            aspectmode='data'
         ),
         paper_bgcolor='rgba(0,0,0,0)',
         margin=dict(l=5, r=5, t=30, b=5),
-        height=480,
+        height=420,
         legend=dict(
             orientation="h",
             yanchor="bottom",
@@ -6906,8 +8597,56 @@ def _visible_analysis_chunks(response, raw_chunks):
         yield pending
 
 
+_OBS_RESPONSE_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "camera_angle": {"type": "STRING"},
+        "visual_facts": {"type": "STRING"},
+        "observed_strengths": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "observed_issues": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "search_keywords": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "muscle_scores": {
+            "type": "OBJECT",
+            "properties": {
+                "首肩の脱力(僧帽筋)": {"type": "NUMBER"},
+                "背中の引き込み(広背筋)": {"type": "NUMBER"},
+                "胸郭の広がり(深呼吸)": {"type": "NUMBER"},
+                "体幹・丹田の安定": {"type": "NUMBER"},
+                "手の内の柔らかさ": {"type": "NUMBER"},
+                "十文字の伸び合い": {"type": "NUMBER"},
+            },
+            "required": [
+                "首肩の脱力(僧帽筋)", "背中の引き込み(広背筋)", "胸郭の広がり(深呼吸)",
+                "体幹・丹田の安定", "手の内の柔らかさ", "十文字の伸び合い",
+            ],
+        },
+        "posture_3d": {
+            "type": "OBJECT",
+            "properties": {
+                "camera_angle": {"type": "STRING"},
+                "trunk_tilt_pitch": {"type": "NUMBER"},
+                "trunk_tilt_roll": {"type": "NUMBER"},
+                "shoulder_draw_level": {"type": "NUMBER"},
+                "height_scale": {"type": "NUMBER"},
+                "shoulder_width_scale": {"type": "NUMBER"},
+                "draw_length_ratio": {"type": "NUMBER"},
+                "torikake_depth": {"type": "NUMBER"},
+                "elbow_back_depth": {"type": "NUMBER"},
+                "oshide_angle_y": {"type": "NUMBER"},
+            },
+            "required": [
+                "camera_angle", "trunk_tilt_pitch", "trunk_tilt_roll",
+                "shoulder_draw_level", "height_scale", "shoulder_width_scale",
+                "draw_length_ratio", "torikake_depth", "elbow_back_depth", "oshide_angle_y",
+            ],
+        },
+    },
+    "required": ["camera_angle", "visual_facts", "observed_strengths", "observed_issues", "search_keywords", "muscle_scores", "posture_3d"],
+}
+
+
 # 動画・画像分析関数
-def analyze_media_file(uploaded_file, user_note: str, char_name: str, api_key: str, stream_output):
+def analyze_media_file(uploaded_file, user_note: str, char_name: str, api_key: str, stream_output, research_out: dict | None = None):
     output = stream_output if stream_output is not None else st
     if not api_key:
         message = "⚠️ 動画・画像の本格分析にはGemini APIキーが必要です。サイドバーにAPIキーを設定してください。（現在設定されていれば自動で解析されます）"
@@ -6919,58 +8658,241 @@ def analyze_media_file(uploaded_file, user_note: str, char_name: str, api_key: s
             output.markdown("".join(chunks))
         return message, None, None
 
-    client = genai.Client(api_key=api_key)
-    
-    # 一時ファイルに保存
-    file_ext = os.path.splitext(uploaded_file.name)[1].lower()
-    with tempfile.NamedTemporaryFile(delete=False, suffix=file_ext) as tmp_file:
-        tmp_file.write(uploaded_file.getbuffer())
-        tmp_path = tmp_file.name
+    files_list = list(uploaded_file) if isinstance(uploaded_file, (list, tuple)) else [uploaded_file]
+    files_list = [f for f in files_list if f is not None][:2]
+    if not files_list:
+        return "⚠️ ファイルが添付されていません。", None, None
 
-    gemini_file = None
+    client = _create_gemini_client(api_key)
+    model_candidates = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"]
+    research_query = f"弓道 射形 生体力学 {user_note}".strip() if (user_note or "").strip() else "弓道 射形 筋電図 重心 生体力学"
+    research_ctx = {}
+
+    tmp_paths: list[str] = []
+    gemini_files: list[Any] = []
+    video_exts = (".mp4", ".mov", ".avi", ".webm")
     try:
-        # Geminiにファイルをアップロード
-        with st.spinner("ファイルをAI道場へアップロード・立体感知エンジン準備中..."):
-            gemini_file = client.files.upload(file=tmp_path)
-            
-            # 動画処理待ち
-            while gemini_file.state.name == "PROCESSING":
-                time.sleep(2)
-                gemini_file = client.files.get(name=gemini_file.name)
-                
-            if gemini_file.state.name == "FAILED":
-                raise ValueError("動画の処理に失敗しました。別の形式や短めの動画をお試しください。")
+        # 0) 一時保存（処理後に必ず物理シュレッダー抹消）＆ MediaPipe Pose 実測解析 + キーフレーム抽出
+        current_username = st.session_state.get("logged_in_user", "default")
+        user_bio_profile = build_user_biomech_profile(current_username)
+        bio_list: list[dict[str, Any]] = []
+        with st.spinner("🧬 骨格座標・射法八節フェーズを実測中..."):
+            for uf in files_list:
+                file_ext = os.path.splitext(uf.name)[1].lower()
+                with tempfile.NamedTemporaryFile(delete=False, suffix=file_ext) as tmp_file:
+                    tmp_file.write(uf.getbuffer())
+                    tmp_path = tmp_file.name
+                tmp_paths.append(tmp_path)
+                is_vid = file_ext in video_exts
+                if kb is not None and kb.is_cv_pose_available():
+                    bio_list.append(kb.extract_media_biomechanics(tmp_path, is_video=is_vid, user_profile=user_bio_profile))
+
+        if len(bio_list) >= 2:
+            bio_data = kb.fuse_dual_view_biomechanics(bio_list[0], bio_list[1], user_profile=user_bio_profile)
+        elif len(bio_list) == 1:
+            bio_data = bio_list[0]
+        else:
+            bio_data = {"available": False}
+
+        # 1) Geminiにファイルをアップロード
+        with st.spinner("ファイルをAI道場へアップロード中..."):
+            for tmp_path in tmp_paths:
+                gf = client.files.upload(file=tmp_path)
+                while gf.state.name == "PROCESSING":
+                    time.sleep(2)
+                    gf = client.files.get(name=gf.name)
+                if gf.state.name == "FAILED":
+                    raise ValueError("動画の処理に失敗しました。別の形式や短めの動画をお試しください。")
+                gemini_files.append(gf)
 
         memory_section = build_memory_prompt_section(st.session_state.get("logged_in_user", "default"))
         custom_instructions = build_custom_instructions_prompt(st.session_state.get("logged_in_user", "default"))
         feedback_hint = build_learning_feedback_hint()
+        base_video_hint = build_video_learning_hint(None)
 
-        # 立体バイオメカニクス＆筋肉感知コーチングプロンプト
+        # 実測された生体力学テレメトリをプロンプトへ渡す
+        bio_telemetry_block = ""
+        keyframe_parts: list[Any] = []
+        if bio_data.get("available"):
+            bm = bio_data.get("measured_metrics") or {}
+            bp = bio_data.get("posture_3d") or {}
+            rel = bp.get("reliability") or {}
+            _eng_label = str(bm.get("pose_engine") or bio_data.get("pose_engine") or "pose")
+            _teno_txt = f" / MMPose押手手の内指標: {bm.get('mmpose_tenouchi_score')}点" if bm.get("mmpose_tenouchi_score") is not None else ""
+            bio_telemetry_block = (
+                "\n【MMPose / MediaPipe 骨格実測テレメトリ（画像・動画からの実測値）】\n"
+                f"- 解析エンジン: {_eng_label} / 方式: {'2視点ステレオ統合' if bp.get('fusion_mode') == 'dual_view' else '単一視点実測'} / 検出カメラ角: {bio_data.get('camera_angle')} ({rel.get('confidence_label', '')})\n"
+                f"- 解析フレーム数: {bio_data.get('frames_analyzed', 1)}枚 / 袴オクルージョン補間: {'あり' if bm.get('hakama_interpolated') else 'なし'}{_teno_txt}\n"
+                f"- 体幹前傾角(pitch): {bp.get('trunk_tilt_pitch')}° [{rel.get('trunk_pitch', '')}], 左右傾き(roll): {bp.get('trunk_tilt_roll')}° [{rel.get('trunk_roll', '')}]\n"
+                f"- 両肩・肘上下差(shoulder_draw_level): {bp.get('shoulder_draw_level')} [{rel.get('shoulder_level', '')}]\n"
+                f"- 矢筋前後ズレ(押手:{bp.get('oshide_angle_y')} / 取懸:{bp.get('torikake_depth')} / 妻手肘:{bp.get('elbow_back_depth')}) [{rel.get('depth_yaju', '')}]\n"
+                f"- 会の持続時間: {bm.get('kai_duration_sec')}秒 {'（※早気傾向注意）' if bm.get('hayake_warning') else ''} / 会のブレ幅: ±{bm.get('kai_sway_cm')}cm\n"
+                f"- 打起し→会での肩すくみ変化(耳-肩距離縮小率): {bm.get('shrug_drop_pct')}%\n"
+                f"- 物理指標初期スコア: {json.dumps(bio_data.get('physical_scores') or {}, ensure_ascii=False)}\n"
+                "※この実測数値と、添付した射法八節キーフレーム（打起し・会・離れ・残心）の骨格ラインも根拠として、映像からしか分からない「手の内・物見・胸郭・残心の気迫」を正確に採点・記述してください。\n"
+            )
+            for kf in (bio_data.get("keyframes_jpeg") or [])[:4]:
+                try:
+                    keyframe_parts.append(types.Part.from_bytes(data=kf["jpeg"], mime_type="image/jpeg"))
+                except Exception:
+                    pass
+
+        # 2) フェーズ1: 構造化JSON観測（厳密採点ルーブリック＋response_schemaでバイアス除去）
+        obs_data = None
+        obs_prompt = f"""
+あなたは弓道の生体力学（バイオメカニクス）解析エンジンです。提供された射形動画・画像（および添付の骨格オーバーレイキーフレーム）を厳密に観察し、必ず指定のJSONスキーマに従って出力してください。
+
+【カメラ角度判定】
+camera_angle は "front" / "side" / "top" / "oblique" のいずれか（真上・俯瞰撮影なら必ず "top"、2視点入力なら正面側を主角にする）。
+
+【厳密採点ルーブリック（0〜100点・偏りや固定値出力禁止）】
+- 90〜100点: 熟練・高段者レベル。上肢の余分な力みがなく背中の深層筋主導で伸び合い、離れ・残心が不動。
+- 75〜89点: 概ね良好。基本軸は保たれているが、引分け終盤〜会に軽微な癖・力みが見られる。
+- 60〜74点: 要改善。僧帽筋のすくみ、左右傾き、会の浅さ、手の内の握り込み等が明確に確認できる。
+- 59点以下: 顕著な崩れ・強い表層筋優位・早気や大きな矢筋ブレが見られる。
+※映像に映っていない要素（例：真横撮影での左右肩水平、正面撮影での真上矢筋前後ズレ）は無理に断定せず、実測テレメトリと整合する範囲で推定し、visual_facts に「見えた範囲と見えない範囲」を正直に書いてください。
+
+{bio_telemetry_block}
+{base_video_hint}
+【射手からのコメント・気になっている点】
+{user_note if user_note else "特になし（全体的な射形・筋肉の使い方を見てほしい）"}
+"""
+        obs_contents = [*gemini_files, *keyframe_parts, obs_prompt]
+        with st.spinner("🎥 射形・骨格・筋活動を立体観察中..."):
+            for m_name in model_candidates:
+                for use_schema in (True, False):
+                    try:
+                        cfg = (
+                            types.GenerateContentConfig(
+                                temperature=0.1,
+                                response_mime_type="application/json",
+                                response_schema=_OBS_RESPONSE_SCHEMA,
+                            )
+                            if use_schema
+                            else types.GenerateContentConfig(temperature=0.15)
+                        )
+                        obs_resp = client.models.generate_content(
+                            model=m_name,
+                            contents=obs_contents,
+                            config=cfg,
+                        )
+                        obs_raw = (getattr(obs_resp, "text", None) or "").strip()
+                        jm = re.search(r"```json\s*(\{.*?\})\s*```", obs_raw, re.DOTALL) or re.search(r"(\{.*\})", obs_raw, re.DOTALL)
+                        if jm:
+                            parsed_obs = json.loads(jm.group(1))
+                            if isinstance(parsed_obs, dict) and isinstance(parsed_obs.get("muscle_scores"), dict):
+                                obs_data = parsed_obs
+                                break
+                    except Exception:
+                        continue
+                if obs_data is not None:
+                    break
+
+        # 3) フェーズ2: 観察で見えた課題に応じて J-STAGE・CiNii・Google検索・蓄積学習データを必ず調査
+        if obs_data is not None:
+            research_query = _derive_video_research_query(user_note, obs_data)
+        with st.spinner("🔎 観察した課題の学術論文・Web根拠を調査中..."):
+            research_ctx = _research_kyudo_for_query(research_query)
+        research_hint = build_learned_research_hint(research_ctx)
+        video_learning_hint = build_video_learning_hint(obs_data)
+
+        # 4) ハイブリッド統合（MediaPipe/MMPose物理実測 + Gemini視覚観察）＆個人ベースライン差分計算
+        if kb is not None:
+            muscle_data, posture_data = kb.fuse_with_gemini_scores(bio_data, obs_data, user_profile=user_bio_profile)
+        else:
+            muscle_data = obs_data.get("muscle_scores") if isinstance(obs_data, dict) else None
+            posture_data = obs_data.get("posture_3d") if isinstance(obs_data, dict) else None
+
+        personal_delta = build_personal_biomechanics_delta(muscle_data, posture_data, username=current_username)
+        if isinstance(posture_data, dict):
+            posture_data.setdefault("hayake_threshold_sec", user_bio_profile.get("hayake_threshold_sec", 1.3))
+            if user_bio_profile.get("profile_label"):
+                posture_data.setdefault("user_profile_label", user_bio_profile["profile_label"])
+            if personal_delta:
+                posture_data["personal_delta"] = personal_delta
+        update_user_biomech_profile(current_username, muscle_data, posture_data)
+
+        obs_summary_block = ""
+        if isinstance(obs_data, dict) or bio_data.get("available"):
+            _delta_txt = ""
+            if personal_delta:
+                _dparts = []
+                if "relax_delta" in personal_delta:
+                    _dparts.append(f"脱力 {personal_delta['relax_delta']:+.1f}pt")
+                if "deep_delta" in personal_delta:
+                    _dparts.append(f"広背筋 {personal_delta['deep_delta']:+.1f}pt")
+                if "sway_delta_pct" in personal_delta:
+                    _dparts.append(f"会のブレ {personal_delta['sway_delta_pct']:+.1f}%")
+                if _dparts:
+                    _src_lbl = "あなた自身の過去" if personal_delta.get("source") == "personal" else "過去蓄積"
+                    _delta_txt = f"- {_src_lbl}({personal_delta.get('sample_count', 0)}件平均)との比較: " + " / ".join(_dparts) + "\n"
+            _prof_lbl = (posture_data or {}).get("user_profile_label") or user_bio_profile.get("profile_label", "")
+            _prof_txt = f"- 適用された個人最適化基準: {_prof_lbl}\n" if _prof_lbl else ""
+            _dev_findings = (posture_data or {}).get("kai_deviations", {}).get("findings") if isinstance((posture_data or {}).get("kai_deviations"), dict) else None
+            _dev_txt = ("- 理想の会（正面三重十文字・第4のねらい）とのズレ診断: " + " / ".join(_dev_findings) + "\n") if _dev_findings else ""
+            obs_summary_block = (
+                f"\n【映像・画像の立体観察＋実測結果（事実データ）】\n"
+                f"{_prof_txt}"
+                f"- 検出カメラ角度: {(posture_data or {}).get('camera_angle', 'front')}（モード: {(posture_data or {}).get('fusion_mode', 'single')}）\n"
+                f"- 見えた良い点: {', '.join(str(x) for x in ((obs_data or {}).get('observed_strengths') or []))}\n"
+                f"- 見えた課題: {', '.join(str(x) for x in ((obs_data or {}).get('observed_issues') or []))}\n"
+                f"- 動作観察メモ: {(obs_data or {}).get('visual_facts', '')}\n"
+                f"- ハイブリッド筋活動スコア: {json.dumps(muscle_data, ensure_ascii=False)}\n"
+                f"- 3D姿勢数値(信頼度除外): {json.dumps({k: v for k, v in (posture_data or {}).items() if k not in ('measured_joints_3d', 'ideal_joints_3d', 'personal_delta')}, ensure_ascii=False)}\n"
+                f"{bio_telemetry_block}{_dev_txt}{_delta_txt}"
+            )
+
+        json_output_rule = ""
+        if obs_data is None and not bio_data.get("available"):
+            json_output_rule = """
+
+--------------------------------------------------
+【必須出力：末尾に以下のJSONブロックを必ず記載してください】
+推定した筋活動スコア（0〜100）と3D姿勢パラメータをJSONフォーマットで出力してください。
+```json
+{{
+  "muscle_scores": {{
+    "首肩の脱力(僧帽筋)": 0,
+    "背中の引き込み(広背筋)": 0,
+    "胸郭の広がり(深呼吸)": 0,
+    "体幹・丹田の安定": 0,
+    "手の内の柔らかさ": 0,
+    "十文字の伸び合い": 0
+  }},
+  "posture_3d": {{
+    "camera_angle": "front",
+    "trunk_tilt_pitch": 0.0,
+    "trunk_tilt_roll": 0.0,
+    "shoulder_draw_level": 0.0,
+    "height_scale": 1.0,
+    "shoulder_width_scale": 1.0,
+    "draw_length_ratio": 0.0,
+    "torikake_depth": 0.0,
+    "elbow_back_depth": 0.0,
+    "oshide_angle_y": 0.0
+  }}
+}}
+```"""
+
         analysis_prompt = f"""
-あなたは弓道の指導者（{char_name}）として、提供された射形動画（または画像）を【立体的・生体力学的（バイオメカニクス）】に詳細分析してください。
-分析にあたっては、以下の科学的論文・生体力学研究知見を必ず頭に入れ、その確固たる科学的根拠に基づいて評価してください。
-ただし、回答文の中で生体力学・骨格・筋肉に関する説明（解剖学的な内容）は、身体の専門知識がない射手でも直感的にイメージできる日常の言葉に言い換えて伝えてください。弓道の専門用語（角見・会・離れ・胴造りなど）はそのまま使ってかまいません。
+あなたは弓道の指導者（{char_name}）として、提供された射形動画（または画像）の実測骨格データ・観察結果と今回調査した学術論文・Web根拠をもとに、詳細かつ温かいコーチング回答を作成してください。
+生体力学・骨格・筋肉に関する説明（解剖学的な内容）は、身体の専門知識がない射手でも直感的にイメージできる日常の言葉に言い換えて伝えてください。弓道の専門用語（角見・会・離れ・胴造りなど）はそのまま使ってかまいません。
 
+{obs_summary_block}
+{research_hint}
+{video_learning_hint}
 {KYUDO_SCIENTIFIC_EVIDENCE}
 {feedback_hint}
 {memory_section}
 {custom_instructions}
-外見のポーズだけでなく、**「深層筋（インナーマッスル）が使えているか」「表層筋（僧帽筋などの首肩）が力みすぎてブレーキになっていないか」**を立体的に感知・推定してください。
+外見のポーズだけでなく、**「深層筋（インナーマッスル）が使えているか」「表層筋（僧帽筋などの首肩）が力みすぎてブレーキになっていないか」**を、実測された数値（会の秒数、揺れ幅cm、肩すくみ変化等）と結びつけて分かりやすく伝えてください。
 
-【撮影アングル自動判定と「真上（俯瞰）撮影」への完全対応】
-まず動画・画像の撮影方向（正面・斜め・真横・**真上からの俯瞰撮影**）を自動判定してください。
-特に**真上（上方・俯瞰）から撮影された動画・画像**の場合は、以下の視点で精密に解析してください：
-1. 真上アングルで直接正確に観察できる「水平面（XY平面）の幾何学」を最優先で評価する：
-   - 足踏み（両足）〜腰（骨盤）〜両肩の回旋ズレ（胴造りの捻じれ・三重十文字の水平重なり、および的に対して開きすぎる「開き胴」や正対しすぎる「詰まり」の有無）
-   - 矢筋（押手の角見〜口割付近〜妻手の取懸け）と両肩を結ぶライン（肩線）が一直線に調和しているか、前後にズレていないか（`oshide_angle_y`, `torikake_depth` に精密反映）
-   - 左右の肘の納まり：特に妻手肘が肩線の延長線上に深く入っているか、前方に浮いていないか、また押手肘が的方向に伸びつつ内に入りすぎていないか（`elbow_back_depth` に精密反映）
-   - 離れ〜残心の矢道・弦道および拳の軌跡：矢・弦が真っ直ぐ運行しているか、離れた瞬間に右手が体に巻き付く・左手が前に突っ込む・手元が暴れる（緩みや捻じれ）動きがないか
-2. 一方、真上からは高さ方向（口割の高さや肩の上下差 `shoulder_draw_level`・`height_scale`）が直接見えにくいため、頭部の向きや肩甲骨の動きから補助推定し、無理に断定せず「上から見た特徴」として誠実に解説してください。
-
+【撮影アングルに応じた解説方針】
+特に**真上（上方・俯瞰：`camera_angle == "top"`）**から撮影された場合は、足踏み〜腰〜両肩の回旋ズレ（胴造りの捻じれ・開き胴・詰まり）、矢筋と肩線の調和、左右の肘の納まり、離れ〜残心の矢道・弦道を最優先で評価し、高さ方向（口割の高さ等）は無理に断定せず「上から見た特徴」として誠実に解説してください。
+また単一視点で奥行きが「参考推定」になっている項目は、断定せず「参考目安」として誠実に扱ってください。
 
 【射手からのコメント・気になっている点】
 {user_note if user_note else "特になし（全体的な射形・筋肉の使い方を見てほしい）"}
-
 
 【最も大切にすべき指導方針（コーチングアプローチ）】
 一方的に欠点を決めつけて正解を押し付けるのではなく、射手が「自分の感覚と向き合い、自分で考えて工夫できる」ように導いてください。
@@ -6981,79 +8903,50 @@ def analyze_media_file(uploaded_file, user_note: str, char_name: str, api_key: s
    まず、安定している関節のアライメントや、美しく使えている深層筋（背中や丹田など）を具体的に褒めてください。
 
 2. 🧬【3D筋肉活動＆骨格連動の立体観察（見えた事実）】
-   八節（特に引分け〜会〜離れ）において、射手の**身長・肩幅・腕の長さ・首の長さなど個人の骨格差**を踏まえたうえで、以下の筋肉・関節が3次元的にどう動いているか解説してください。生体力学・筋肉・骨格に関する内容は身体の専門知識がない人でも直感的にわかる日常の言葉（「背中の下半分で弓の重みを受け止める感じ」「肩甲骨を背中の中心に引き寄せるイメージ」など）に言い換えてください。弓道の専門用語はそのまま使ってかまいません。
-   ・首・肩（僧帽筋）：力んで肩が上がっていないか（首のすくみ）
-   ・背中・肩甲骨（広背筋・前鋸筋）：肩甲骨を下げて引き絞る深層筋が働いているか
-   ・胸郭（胸骨・肋骨）：息を吸い込みすぎて胸が固まっていないか
-   ・体幹・下腹（丹田・腹横筋）：三重十文字（足・腰・肩）の鉛直軸が立っているか
-   ・押手の手の内と妻手の肘・口割：角見の押し出しと、個人の骨格に合った口割の高さ・妻手肘の引き込みベクトルの釣り合い
-   ・🔝【真上（俯瞰）からの矢筋・肩線チェック】：もし射手の真上から見下ろしたとき、足踏み〜腰〜両肩のラインと、矢筋（角見〜口割〜取り懸け）・妻手肘の後ろへの張り出しが前後にズレず一直線に調和しているか（前後の捩じれ・詰まりがないか）も立体的に解説してください。
+   八節（特に打起し〜会〜離れ）において、射手の**身長・肩幅・腕の長さ・首の長さなど個人の骨格差**を踏まえたうえで、首・肩、背中・肩甲骨、胸郭、体幹・下腹（丹田）、押手の手の内と妻手の肘・口割、および真上からの矢筋・肩線チェックを日常の言葉で立体的に解説してください。
 
 3. 🤔【自分の身体感覚への問いかけ（自省のヒント）】
    射手自身がその瞬間、体の中で何を感じていたかを振り返る問いかけを投げかけてください。
-   （例：「会で伸び合っているとき、首筋にグッと力が入っていませんでしたか？」「お腹の底（丹田）で弓の重みを受け止めている実感はありましたか？」など）
 
 4. 🧪【自分で試せる工夫・実験プラン（筋肉の力みを解くワーク）】
-   骨格や体格によって最適な使い方は異なります。道場で射手自身が試行錯誤できるよう、異なる2つの意識（実験プランAと実験プランB）を提案してください。
-   ・実験プランA: （表層筋の力を抜くための意識ドリル）
-   ・実験プランB: （深層筋や呼吸を連動させるための意識ドリル）
-   →「どちらが自分の身体にとって心地よく、伸び合いが自然に深まるか、数本ずつ引いて感覚を比べてみてください」と促してください。
+   道場で射手自身が試行錯誤できるよう、異なる2つの意識（実験プランA：表層筋の脱力ドリル、実験プランB：深層筋や呼吸の連動ドリル）を提案し、感覚を比べてみるよう促してください。
 
 5. 🎌【{char_name}からの温かい応援メッセージ】
    試行錯誤を楽しみながら前向きに稽古できるようエールを送ってください。
 
-6. 📚【参考・引用元（学術論文・ブラウザ検索で裏取り・使い回し禁止）】
-   必ず Google 検索ツール（Web調査）で J-STAGE・CiNii・公的学術機関の論文を調査し、今回の立体解析・筋活動評価で実際に根拠とした論文だけを1〜3本厳選して著者名・年号・論文タイトル・掲載誌・巻号を正確に明記してください。毎回同じリストを使い回したり、今回の指摘内容と無関係な論文まで並べたりしないでください。『弓道教本』は載せず、架空の論文やURLも出さないでください。
-
---------------------------------------------------
-【必須出力：末尾に以下のJSONブロックを必ず記載してください】
-推定した筋活動スコア（0〜100）と3D姿勢パラメータ（体格・前後ズレ含む）を以下のJSONフォーマットで出力してください。
-※camera_angle("front" / "side" / "top" / "oblique" のいずれか、真上・俯瞰撮影なら必ず "top"), height_scale(身長比0.85〜1.15, 標準1.0), shoulder_width_scale(肩幅比0.85〜1.15, 標準1.0), draw_length_ratio(腕の長さ/矢束補正-20〜+20), torikake_depth/elbow_back_depth/oshide_angle_y(上視点での前後ズレ-10〜+10)も動画・画像から推定してください。
-```json
-{{
-  "muscle_scores": {{
-    "首肩の脱力(僧帽筋)": 75,
-    "背中の引き込み(広背筋)": 80,
-    "胸郭の広がり(深呼吸)": 70,
-    "体幹・丹田の安定": 85,
-    "手の内の柔らかさ": 68,
-    "十文字の伸び合い": 78
-  }},
-  "posture_3d": {{
-    "camera_angle": "front",
-    "trunk_tilt_pitch": 1.5,
-    "trunk_tilt_roll": 0.5,
-    "shoulder_draw_level": -2.0,
-    "height_scale": 1.0,
-    "shoulder_width_scale": 1.0,
-    "draw_length_ratio": 0.0,
-    "torikake_depth": 0.0,
-    "elbow_back_depth": 0.0,
-    "oshide_angle_y": 0.0
-  }}
-}}
-```
+※【著作権法厳守】論文やWeb記事の原文を長くコピー・抜粋せず、メカニズムや実験データはあなた自身の言葉で解説してください（直接引用が必要な場合も短い一文だけを「」で囲み、AIの解説を主、引用を従にすること）。論文の図表・写真・国立国会図書館デジタルコレクション等の画像転載は禁止です。
+※「6. 📚【参考・引用根拠】」のような独立セクションや参考文献リスト・架空のURLは本文に出力しないでください（調査で得た実在論文・Web情報の出典一覧はシステムが末尾に自動付与します）。{json_output_rule}
 """
-        model_candidates = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"]
+        if keyframe_parts:
+            stream_contents = [*keyframe_parts, analysis_prompt]
+        elif obs_data is not None:
+            stream_contents = analysis_prompt
+        else:
+            stream_contents = [*gemini_files, analysis_prompt]
+
         res_text = None
         clean_text = ""
-        sources_md = ""
         last_err = None
+        seen_urls = set()
+        extra_web_sources = []
+        extra_queries = []
         for m_name in model_candidates:
             for use_search in (True, False):
                 raw_chunks = []
-                last_chunk_box = [None]
+                seen_urls = set()
+                extra_web_sources = []
+                extra_queries = []
                 try:
                     response = client.models.generate_content_stream(
                         model=m_name,
-                        contents=[gemini_file, analysis_prompt],
+                        contents=stream_contents,
                         config=_build_search_config(use_search=use_search),
                     )
-                    def _track_last_chunk(stream):
+                    def _track_grounding(stream):
                         for ch in stream:
-                            last_chunk_box[0] = ch
+                            _collect_grounding_from_response(ch, seen_urls, extra_web_sources, extra_queries)
                             yield ch
-                    visible_chunks = _visible_analysis_chunks(_track_last_chunk(response), raw_chunks)
+                    visible_chunks = _visible_analysis_chunks(_track_grounding(response), raw_chunks)
                     write_stream = getattr(output, "write_stream", None)
                     if callable(write_stream):
                         clean_text = write_stream(visible_chunks).strip()
@@ -7063,7 +8956,6 @@ def analyze_media_file(uploaded_file, user_note: str, char_name: str, api_key: s
                             output.markdown(clean_text)
                     res_text = "".join(raw_chunks)
                     if res_text:
-                        sources_md = _extract_grounding_sources(last_chunk_box[0])
                         break
                 except Exception as e:
                     if raw_chunks:
@@ -7077,36 +8969,30 @@ def analyze_media_file(uploaded_file, user_note: str, char_name: str, api_key: s
         if not res_text:
             raise RuntimeError("AIから分析結果が返されませんでした。")
 
-        if sources_md:
-            clean_text = (clean_text + sources_md).strip()
+        # フォールバック：末尾JSONブロックから数値抽出
+        if not muscle_data or not posture_data:
             try:
-                output.markdown(clean_text)
-            except Exception:
+                json_match = re.search(r'```json\s*(\{.*?\})\s*```', res_text, re.DOTALL)
+                if json_match:
+                    parsed_json = json.loads(json_match.group(1))
+                    if not muscle_data:
+                        muscle_data = parsed_json.get("muscle_scores")
+                    if not posture_data:
+                        posture_data = parsed_json.get("posture_3d")
+                    if not clean_text:
+                        clean_text = res_text.replace(json_match.group(0), "").strip()
+            except (json.JSONDecodeError, TypeError):
                 pass
 
-        # JSONブロックの抽出
-        muscle_data = None
-        posture_data = None
-        try:
-            json_match = re.search(r'```json\s*(\{.*?\})\s*```', res_text, re.DOTALL)
-            if json_match:
-                parsed_json = json.loads(json_match.group(1))
-                muscle_data = parsed_json.get("muscle_scores")
-                posture_data = parsed_json.get("posture_3d")
-                if not clean_text:
-                    clean_text = res_text.replace(json_match.group(0), "").strip()
-        except (json.JSONDecodeError, TypeError):
-            pass
-
-        # デフォルト値のフォールバック
+        # 最終安全フォールバック
         if not muscle_data:
             muscle_data = {
                 "首肩の脱力(僧帽筋)": 72,
-                "背中の引き込み(広背筋)": 78,
-                "胸郭の広がり(深呼吸)": 68,
-                "体幹・丹田の安定": 80,
+                "背中の引き込み(広背筋)": 76,
+                "胸郭の広がり(深呼吸)": 70,
+                "体幹・丹田の安定": 78,
                 "手の内の柔らかさ": 70,
-                "十文字の伸び合い": 75
+                "十文字の伸び合い": 74,
             }
         if not posture_data:
             posture_data = {
@@ -7118,21 +9004,49 @@ def analyze_media_file(uploaded_file, user_note: str, char_name: str, api_key: s
                 "draw_length_ratio": 0.0,
                 "torikake_depth": 0.0,
                 "elbow_back_depth": 0.0,
-                "oshide_angle_y": 0.0
+                "oshide_angle_y": 0.0,
             }
+
+        sources_md = _finalize_research_context(
+            research_ctx,
+            extra_web_sources,
+            extra_queries,
+            research_query,
+            clean_text,
+            "analyze",
+            char_name,
+            research_out=research_out,
+        )
+        save_video_learning_record(
+            user_note=user_note,
+            char_name=char_name,
+            muscle_scores=muscle_data,
+            posture_3d=posture_data,
+            obs_data=obs_data,
+            coaching_summary=clean_text,
+            sources=(research_out or {}).get("all_sources") if isinstance(research_out, dict) else None,
+        )
+        if sources_md:
+            clean_text = (clean_text + sources_md).strip()
+            try:
+                output.markdown(sources_md)
+            except Exception:
+                pass
 
         return clean_text, muscle_data, posture_data
 
     finally:
-        # 【個人情報保護】一時ファイルをゼロフィル＆乱数で物理シュレッダー抹消
-        if tmp_path and os.path.exists(tmp_path):
-            secure_shred_file(tmp_path)
-        # 【個人情報保護】Googleクラウド側の一時ファイルも即座に完全抹消
-        if gemini_file and client:
-            try:
-                client.files.delete(name=gemini_file.name)
-            except Exception:
-                pass
+        # 【個人情報保護】すべての一時ファイルをゼロフィル＆乱数で物理シュレッダー抹消
+        for tp in tmp_paths:
+            if tp and os.path.exists(tp):
+                secure_shred_file(tp)
+        # 【個人情報保護】Googleクラウド側の一時ファイルもすべて即座に完全抹消
+        for gf in gemini_files:
+            if gf and client:
+                try:
+                    client.files.delete(name=gf.name)
+                except Exception:
+                    pass
 
 
 def render_analysis_visualizations(muscle_data, posture_data, key_suffix):
@@ -7141,6 +9055,26 @@ def render_analysis_visualizations(muscle_data, posture_data, key_suffix):
 
     st.markdown("#### 🧬 3D立体骨格アライメント ＆ 筋活動バランス")
     st.caption("📚 引用・解析基準（査読学術論文）：日本武道学会『武道学研究』（細谷・森1996、細谷・加賀2002、佐藤2010）／ 『スポーツ産業学研究』（細谷ら2002）／ 日本体育学会・日本機械学会（EMG・CoP研究）")
+
+    _fusion_mode = str(posture_data.get("fusion_mode", "")).lower()
+    _score_source = str(posture_data.get("score_source", "")).lower()
+    _pose_engine = str(posture_data.get("pose_engine", "")).lower()
+    _rel = posture_data.get("reliability") if isinstance(posture_data.get("reliability"), dict) else {}
+    _has_measured_3d = isinstance(posture_data.get("measured_joints_3d"), dict)
+
+    if "mmpose" in _pose_engine:
+        _engine_title = "MMPose (RTMW3D-x 133点) ＋ AI生体力学ハイブリッド解析"
+    elif _has_measured_3d:
+        _engine_title = "MediaPipe 3D実測骨格 ＋ AI生体力学ハイブリッド解析"
+    else:
+        _engine_title = ""
+
+    if _fusion_mode == "dual_view":
+        _eng_sub = "MMPose 133点" if "mmpose" in _pose_engine else "3D骨格実測"
+        st.success(f"🎥 **2視点ステレオ実測統合（正面＋側面/俯瞰 / {_eng_sub}）** — 全軸（前後・左右・上下）を実測骨格から3D構築しています（{_rel.get('confidence_label', '高信頼')}）。")
+    elif _engine_title:
+        _hakama_tag = " ／ 袴・下半身補間適用" if posture_data.get("hakama_interpolated") else ""
+        st.info(f"🧬 **{_engine_title}**（{_rel.get('confidence_label', '実測＋推定')}{_hakama_tag}）")
 
     # 弓道バイオメカニクス指標サマリー
     _pitch = float(posture_data.get("trunk_tilt_pitch", 0.0))
@@ -7153,7 +9087,7 @@ def render_analysis_visualizations(muscle_data, posture_data, key_suffix):
     if abs(_pitch) <= 2.0 and abs(_roll) <= 2.0:
         _axis_status = "垂直安定（母指球重心）"
     elif _pitch < -2.0:
-        _axis_status = f"やや後傾傾向（踵寄り注意 / {_pitch:+.1f}°）"
+        _axis_status = f"やや後傾傾向（{_pitch:+.1f}°）"
     elif _pitch > 2.0:
         _axis_status = f"やや前傾傾向（{_pitch:+.1f}°）"
     else:
@@ -7176,42 +9110,82 @@ def render_analysis_visualizations(muscle_data, posture_data, key_suffix):
     else:
         _emg_status = f"深層筋連動を強化中（深層{_deep:.0f}）"
 
+    _pdelta = posture_data.get("personal_delta") if isinstance(posture_data.get("personal_delta"), dict) else {}
+    _delta_pfx = "あなた平均比" if _pdelta.get("source") == "personal" else "過去平均比"
+    _delta_axis = f"{_delta_pfx} 体幹 {_pdelta['core_delta']:+.1f}pt" if "core_delta" in _pdelta else (_rel.get("trunk_pitch") or None)
+    _delta_align = f"会のブレ {_pdelta['sway_delta_pct']:+.1f}%" if "sway_delta_pct" in _pdelta else (_rel.get("depth_yaju") or None)
+    _delta_emg = f"{_delta_pfx} 脱力 {_pdelta['relax_delta']:+.1f}pt" if "relax_delta" in _pdelta else None
+
     bio_c1, bio_c2, bio_c3 = st.columns(3)
     with bio_c1:
-        st.metric("三重十文字・重心軸", _axis_status)
+        st.metric("三重十文字・重心軸", _axis_status, delta=_delta_axis, delta_color="normal" if "core_delta" in _pdelta else "off")
     with bio_c2:
-        st.metric("矢筋・肩線アライメント", _align_status)
+        st.metric("矢筋・肩線アライメント", _align_status, delta=_delta_align, delta_color="inverse" if "sway_delta_pct" in _pdelta else "off")
     with bio_c3:
-        st.metric("EMG筋活動バランス", _emg_status)
+        st.metric("EMG筋活動バランス", _emg_status, delta=_delta_emg)
+
+    # 時系列実測指標（動画解析時）
+    _kai_sec = posture_data.get("kai_duration_sec")
+    _kai_sway = posture_data.get("kai_sway_cm")
+    _shrug_pct = posture_data.get("shrug_drop_pct")
+    _hayake_thr = float(posture_data.get("hayake_threshold_sec", 1.3) or 1.3)
+    _timing_notes = []
+    if _kai_sec is not None and float(_kai_sec) > 0:
+        _hayake_lbl = " ⚠️早気傾向" if float(_kai_sec) < _hayake_thr else ""
+        _timing_notes.append(f"会の保持時間: **{float(_kai_sec):.1f}秒**{_hayake_lbl}")
+    if _kai_sway is not None and float(_kai_sway) > 0:
+        _timing_notes.append(f"会での揺れ幅: **±{float(_kai_sway):.1f}cm**")
+    if _shrug_pct is not None and abs(float(_shrug_pct)) > 0.1:
+        _timing_notes.append(f"打起し→会の肩すくみ変化: **{float(_shrug_pct):+.1f}%**")
+    if _timing_notes:
+        st.caption("⏱️ 時系列実測: " + " ｜ ".join(_timing_notes))
+    if posture_data.get("user_profile_label"):
+        st.caption(f"🎯 個人最適化基準: {posture_data['user_profile_label']}")
+    if _rel:
+        st.caption(
+            f"🧭 視点別計測信頼度 — 前傾後傾: {_rel.get('trunk_pitch', '-')} ／ "
+            f"左右軸: {_rel.get('trunk_roll', '-')} ／ 肩水平: {_rel.get('shoulder_level', '-')} ／ 矢筋奥行き: {_rel.get('depth_yaju', '-')}"
+        )
 
     st.markdown("**🕸️ 筋活動バランス（脱力と深層筋連動）**")
     radar_fig = create_muscle_radar_chart(muscle_data)
     st.plotly_chart(radar_fig, use_container_width=True, key=f"radar_chart_{key_suffix}")
 
+    _kai_dev = posture_data.get("kai_deviations") if isinstance(posture_data.get("kai_deviations"), dict) else {}
+    if _kai_dev and _kai_dev.get("findings"):
+        _dev_bullets = "\n".join(f"- {item}" for item in _kai_dev["findings"])
+        st.markdown(f"**🎯 理想の「会」（正面三重十文字・第4のねらい）とのズレ診断**\n{_dev_bullets}")
+
     _cam_angle = str(posture_data.get("camera_angle", "front")).lower()
-    st.markdown("**🧍‍♂️ 3D立体骨格アライメント（全身＆真上からの2視点・マウスで360°回転可能）**")
+    st.markdown("**🧍‍♂️ 3D立体骨格アライメント（多角的4視点：正面・真上・左側面・右側面／各ビュー360°回転可能）**")
     if _cam_angle == "top":
         st.info("🎥 検出アングル：**真上（俯瞰）撮影** — 矢筋・肩線・妻手肘の前後アライメントと胴造りの捻じれを重点解析しています。")
-    st.caption("身長・肩幅・腕の長さを考慮したモデルです。正面で全体の高さ・口割・足踏みを、真上（俯瞰）で矢筋と肩線・肘の張り出しを確認できます。")
-    col_s1, col_s2 = st.columns(2)
+    _sk_mode_label = "実測3Dキーポイント反映モデル" if _has_measured_3d else "体格補正推定モデル"
+    st.caption(f"{_sk_mode_label}です。正面・真上（俯瞰）・左側面（押手側）・右側面（妻手側）の4視点から同時にアライメントを確認でき、各グラフはドラッグで360°回転できます。")
+
+    col_r1_1, col_r1_2 = st.columns(2)
     if _cam_angle == "top":
-        with col_s1:
+        with col_r1_1:
             st.markdown("🔝 **真上（俯瞰）ビュー（撮影アングル一致・重点解析）**")
-            skeleton_top_fig = create_3d_kyudo_skeleton(posture_data, view_mode="top")
-            st.plotly_chart(skeleton_top_fig, use_container_width=True, key=f"skeleton_top_chart_{key_suffix}")
-        with col_s2:
-            st.markdown("📐 **正面・全体ビュー（補助推定モデル）**")
-            skeleton_front_fig = create_3d_kyudo_skeleton(posture_data, view_mode="front")
-            st.plotly_chart(skeleton_front_fig, use_container_width=True, key=f"skeleton_chart_{key_suffix}")
-    else:
-        with col_s1:
+            st.plotly_chart(create_3d_kyudo_skeleton(posture_data, view_mode="top"), use_container_width=True, key=f"skeleton_top_chart_{key_suffix}")
+        with col_r1_2:
             st.markdown("📐 **正面・全体ビュー（全身・口割・三重十文字）**")
-            skeleton_front_fig = create_3d_kyudo_skeleton(posture_data, view_mode="front")
-            st.plotly_chart(skeleton_front_fig, use_container_width=True, key=f"skeleton_chart_{key_suffix}")
-        with col_s2:
+            st.plotly_chart(create_3d_kyudo_skeleton(posture_data, view_mode="front"), use_container_width=True, key=f"skeleton_chart_{key_suffix}")
+    else:
+        with col_r1_1:
+            st.markdown("📐 **正面・全体ビュー（全身・口割・三重十文字）**")
+            st.plotly_chart(create_3d_kyudo_skeleton(posture_data, view_mode="front"), use_container_width=True, key=f"skeleton_chart_{key_suffix}")
+        with col_r1_2:
             st.markdown("🔝 **真上（俯瞰）ビュー（矢筋・肩線・妻手肘の位置）**")
-            skeleton_top_fig = create_3d_kyudo_skeleton(posture_data, view_mode="top")
-            st.plotly_chart(skeleton_top_fig, use_container_width=True, key=f"skeleton_top_chart_{key_suffix}")
+            st.plotly_chart(create_3d_kyudo_skeleton(posture_data, view_mode="top"), use_container_width=True, key=f"skeleton_top_chart_{key_suffix}")
+
+    col_r2_1, col_r2_2 = st.columns(2)
+    with col_r2_1:
+        st.markdown("◀️ **左側面ビュー（押手側・的側：反り屈み＆弓の垂直軸）**")
+        st.plotly_chart(create_3d_kyudo_skeleton(posture_data, view_mode="left_side"), use_container_width=True, key=f"skeleton_left_chart_{key_suffix}")
+    with col_r2_2:
+        st.markdown("▶️ **右側面ビュー（妻手/勝手側：妻手肘の収まり＆前後傾）**")
+        st.plotly_chart(create_3d_kyudo_skeleton(posture_data, view_mode="right_side"), use_container_width=True, key=f"skeleton_right_chart_{key_suffix}")
     st.divider()
 
 
@@ -7400,13 +9374,24 @@ if "pending_regen" in st.session_state:
     target_char = p_info["char"]
     t_info = CHARACTERS.get(target_char, char_info)
 
+    _regen_research = {}
     with st.container(key=f"chat_msg_{len(st.session_state.messages)}_assistant"):
         with st.chat_message("assistant", avatar=t_info["icon"]):
             pass  # character badge hidden per user request
             try:
                 _think = st.empty()
-                _think.caption("考え中…")
-                stream_gen = _with_thinking(generate_response_stream(target_text, target_char, active_api_key, is_regenerate=True), _think)
+                _think.caption("🔎 学術論文・Web根拠を調査中…")
+                stream_gen = _with_thinking(
+                    generate_response_stream(
+                        target_text,
+                        target_char,
+                        active_api_key,
+                        is_regenerate=True,
+                        research_out=_regen_research,
+                        status_slot=_think,
+                    ),
+                    _think,
+                )
                 full_reply = st.write_stream(stream_gen)
             except Exception as e:
                 full_reply = f"⚠️ エラーが発生しました: {str(e)}"
@@ -7419,6 +9404,8 @@ if "pending_regen" in st.session_state:
         mode="chat",
         char_name=target_char,
         query_summary=(target_text or "")[:180],
+        sources=_regen_research.get("all_sources"),
+        search_queries=_regen_research.get("search_queries"),
     )
     st.session_state.messages.append({
         "role": "assistant",
@@ -7455,8 +9442,8 @@ with _bottom_ctx:
         )
     else:
         chat_submission = st.chat_input(
-            placeholder="射形・矢所・呼吸について相談する...",
-            accept_file=True,
+            placeholder="射形・矢所・呼吸について相談する（2視点同時添付も可）...",
+            accept_file="multiple",
             file_type=["mp4", "mov", "avi", "webm", "jpg", "jpeg", "png"]
         )
 
@@ -7515,11 +9502,18 @@ if st.session_state.get("is_guest") and (text_to_send or files_to_send):
         guest_consume_one()
 
 if text_to_send or files_to_send:
-    # A. 動画・写真が添付されている場合
+    # A. 動画・写真が添付されている場合（1ファイル単一視点／最大2ファイル2視点ステレオ統合）
     if files_to_send:
-        attached_media = files_to_send[0]
-        user_msg_text = text_to_send if text_to_send else "🎥 射形動画を分析してください。（筋肉の使い方と3D骨格バランス）"
-        file_size_str = f"{round(attached_media.size / (1024*1024), 1)} MB"
+        attached_files = files_to_send[:2]
+        attached_media = attached_files[0]
+        _is_dual = len(attached_files) >= 2
+        user_msg_text = text_to_send if text_to_send else (
+            "🎥 2視点（ステレオ）で射形を立体解析してください。（筋肉の使い方と3D骨格バランス）"
+            if _is_dual else "🎥 射形動画を分析してください。（筋肉の使い方と3D骨格バランス）"
+        )
+        file_names_joined = " ＋ ".join(f.name for f in attached_files)
+        total_mb = round(sum(f.size for f in attached_files) / (1024 * 1024), 1)
+        file_size_str = f"{total_mb} MB"
 
         if welcome_slot is not None:
             welcome_slot.empty()
@@ -7528,22 +9522,24 @@ if text_to_send or files_to_send:
         st.session_state.messages.append({
             "role": "user",
             "content": user_msg_text,
-            "file_name": attached_media.name,
+            "file_name": file_names_joined,
             "file_size": file_size_str
         })
         with st.chat_message("user"):
-            icon = "🎬" if any(attached_media.name.lower().endswith(ext) for ext in [".mp4", ".mov", ".avi", ".webm"]) else "🖼️"
-            st.markdown(f"""
-            <div class="file-attachment-card">
-                <span class="file-attachment-icon">{icon}</span>
-                <div class="file-attachment-details">
-                    <span class="file-attachment-name">{html.escape(str(attached_media.name))}</span>
-                    <span class="file-attachment-meta" style="font-weight: 500;">
-                        🛡️ 個人情報保護：分析完了後に完全抹消済（{file_size_str}）
-                    </span>
+            for af in attached_files:
+                icon = "🎬" if any(af.name.lower().endswith(ext) for ext in [".mp4", ".mov", ".avi", ".webm"]) else "🖼️"
+                af_mb = round(af.size / (1024 * 1024), 1)
+                st.markdown(f"""
+                <div class="file-attachment-card">
+                    <span class="file-attachment-icon">{icon}</span>
+                    <div class="file-attachment-details">
+                        <span class="file-attachment-name">{html.escape(str(af.name))}</span>
+                        <span class="file-attachment-meta" style="font-weight: 500;">
+                            🛡️ 個人情報保護：分析完了後に完全抹消済（{af_mb} MB）
+                        </span>
+                    </div>
                 </div>
-            </div>
-            """, unsafe_allow_html=True)
+                """, unsafe_allow_html=True)
             st.markdown(user_msg_text)
         if "current_session_id" in st.session_state:
             save_current_session(st.session_state.current_session_id, st.session_state.messages)
@@ -7554,11 +9550,12 @@ if text_to_send or files_to_send:
         analysis_avatar = avatar_path if avatar_path and os.path.exists(avatar_path) else c_info["icon"]
         muscle_data = None
         posture_data = None
+        _analyze_research = {}
         with st.chat_message("assistant", avatar=analysis_avatar) as analysis_output:
             pass  # character badge hidden per user request
             try:
                 analysis_text, muscle_data, posture_data = analyze_media_file(
-                    attached_media, text_to_send, selected_char, active_api_key, analysis_output
+                    attached_files, text_to_send, selected_char, active_api_key, analysis_output, research_out=_analyze_research
                 )
                 render_analysis_visualizations(
                     muscle_data, posture_data, f"live_{len(st.session_state.messages)}"
@@ -7569,13 +9566,16 @@ if text_to_send or files_to_send:
             render_chatgpt_toolbar(analysis_text)
             _log_id_analyze = f"analyze_{st.session_state.get('current_session_id', 'x')}_{len(st.session_state.messages)}"
             render_feedback_buttons(_log_id_analyze, "", f"live_analyze_{len(st.session_state.messages)}")
+        _p3d_log = {k: v for k, v in posture_data.items() if k not in ("measured_joints_3d", "ideal_joints_3d")} if isinstance(posture_data, dict) else None
         save_learning_log(
             log_id=_log_id_analyze,
             mode="analyze",
             char_name=selected_char,
             query_summary=(text_to_send or "")[:180],
             muscle_scores=muscle_data if muscle_data else None,
-            posture_3d=posture_data if posture_data else None,
+            posture_3d=_p3d_log,
+            sources=_analyze_research.get("all_sources"),
+            search_queries=_analyze_research.get("search_queries"),
         )
 
         assistant_message = {
@@ -7612,13 +9612,23 @@ if text_to_send or files_to_send:
 
         _avatar_path = os.path.join(ASSETS_DIR, char_info.get("avatar_file", "")) if char_info.get("avatar_file") else ""
         avatar_img_stream = _avatar_path if _avatar_path and os.path.exists(_avatar_path) else char_info["icon"]
+        _chat_research = {}
         with st.chat_message("assistant", avatar=avatar_img_stream):
             pass  # character badge hidden per user request
 
             try:
                 _think = st.empty()
-                _think.caption("考え中…")
-                stream_gen = _with_thinking(generate_response_stream(text_to_send, selected_char, active_api_key), _think)
+                _think.caption("🔎 学術論文・Web根拠を調査中…")
+                stream_gen = _with_thinking(
+                    generate_response_stream(
+                        text_to_send,
+                        selected_char,
+                        active_api_key,
+                        research_out=_chat_research,
+                        status_slot=_think,
+                    ),
+                    _think,
+                )
                 full_reply = st.write_stream(stream_gen)
             except Exception as e:
                 full_reply = f"⚠️ エラーが発生しました: {str(e)}"
@@ -7646,6 +9656,8 @@ if text_to_send or files_to_send:
             mode="chat",
             char_name=selected_char,
             query_summary=text_to_send[:180],
+            sources=_chat_research.get("all_sources"),
+            search_queries=_chat_research.get("search_queries"),
         )
 
         asst_msg = {

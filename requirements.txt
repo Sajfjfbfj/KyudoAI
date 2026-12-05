@@ -1,3 +1,18 @@
-streamlit>=1.30.0
-google-genai>=2.0.0
+streamlit>=1.68.0
+google-genai>=2.22.0,<3.0.0
 plotly>=5.0.0,<7.0.0
+mediapipe>=0.10.14
+opencv-python-headless>=4.11.0
+numpy>=2.0.0
+rtmlib>=0.0.14
+onnxruntime>=1.19.0
+
+# Pins for transitive vulnerabilities reported by Snyk.
+Pillow>=13.0.0
+certifi>=2026.10.18
+click>=8.3.3
+idna>=3.15
+pyasn1>=0.6.5
+pydantic>=2.14.2
+requests>=2.33.0
+urllib3>=2.8.0

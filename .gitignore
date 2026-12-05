@@ -32,7 +32,10 @@ yumiqa_android/yumiqa.keystore
 data/users.json
 data/login_tokens.json
 data/learning_logs.json
+data/learned_research.json
+data/learned_video_analyses.json
 data/user_settings/
+data/user_biomech/
 sidebar_items/
 logs-*.txt
 logs/
