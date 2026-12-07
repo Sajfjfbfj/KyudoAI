@@ -7371,9 +7371,9 @@ def show_video_diagnosis_guide():
     st.markdown("""
     #### 📱 AIが綺麗に分析できる撮影のコツ
     
-    1. **おすすめの撮影アングル（2視点同時解析にも対応！）**
-       - **的正面（真横・勝手側）**: 胴造りの反り屈み、引分けの軌道、会の伸び合い、矢筋の通りが最も正確に解析できます。
-       - **射手正面**: 左右の肩の水平度、両腕の張り合い、手の内の働きがよく分かります。
+    1. **おすすめの撮影アングル（前からの撮影が最も正確です！）**
+       - **射手正面（前からの撮影・一番おすすめ）**: 左右の肩の水平度、両腕の張り合い、手の内、三重十文字・矢の水平バランスまで最も正確に解析できます。
+       - **的正面（真横・勝手側）**: 胴造りの反り屈みや前後の奥行き確認に適しています。
        - **2視点同時アップロード**: 「射手正面」と「的正面（または真上）」の2ファイルを同時に添付すると、AI＋骨格計測が前後・左右・上下をステレオ統合して高精度3D再現します。
     
     2. **カメラの高さと距離**
@@ -7399,7 +7399,7 @@ def show_capabilities_dialog():
     t_an, t_goal, t_lib, t_bio = st.tabs(["📹 射形解析", "🎯 稽古目標", "📖 射法八節", "🔬 生体力学"])
     with t_an:
         st.markdown("**射形動画・写真の3D解析**")
-        st.caption("画面下の入力欄の「＋」から動画や写真（MP4/PNG等）を添付して送信すると、AIが3D骨格アライメントと筋肉活動バランスを立体解析します。")
+        st.caption("画面下の入力欄の「＋」から動画や写真（MP4/PNG等）を添付して送信すると、AIが3D骨格アライメントと筋肉活動バランスを立体解析します。動画撮影の際は、前（射手正面）からの撮影の方がより正確に解析できます。")
         if st.button("📹 撮影のコツ・手順を詳しく見る", key="cap_open_vid_guide", use_container_width=True):
             show_video_diagnosis_guide()
     with t_goal:
@@ -8808,12 +8808,12 @@ camera_angle は "front" / "side" / "top" / "oblique" のいずれか（真上�
                     try:
                         cfg = (
                             types.GenerateContentConfig(
-                                temperature=0.1,
+                                temperature=0.0,
                                 response_mime_type="application/json",
                                 response_schema=_OBS_RESPONSE_SCHEMA,
                             )
                             if use_schema
-                            else types.GenerateContentConfig(temperature=0.15)
+                            else types.GenerateContentConfig(temperature=0.0)
                         )
                         obs_resp = client.models.generate_content(
                             model=m_name,
@@ -9509,7 +9509,7 @@ with _bottom_ctx:
         )
     else:
         chat_submission = st.chat_input(
-            placeholder="射形・矢所・呼吸について相談する（2視点同時添付も可）...",
+            placeholder="射形・矢所・呼吸について相談する（動画は前からの撮影がより正確です）...",
             accept_file="multiple",
             file_type=["mp4", "mov", "avi", "webm", "jpg", "jpeg", "png"]
         )
