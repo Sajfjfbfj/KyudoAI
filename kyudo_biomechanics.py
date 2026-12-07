@@ -246,6 +246,53 @@ def _detect_camera_angle_from_2d(lms: list[Any]) -> tuple[str, float]:
     )
 
 
+def _enforce_bone_length_and_2d_consistency(
+    joints: dict[str, list[float]],
+    scale: float = 1.0,
+) -> dict[str, list[float]]:
+    """
+    2D投影（X, Z）をそのまま維持しつつ、解剖学的な上腕・前腕の骨長制約を満たすよう
+    奥行き（Y）を幾何学的に補正する（単眼動画の腕の伸縮・奥行き飛びを防止）。
+    """
+    out = {k: list(v) for k, v in joints.items()}
+    s = _clamp(float(scale or 1.0), 0.78, 1.25)
+
+    def _constrain_link(p_key: str, c_key: str, target_len: float, default_sign: float) -> None:
+        if p_key not in out or c_key not in out:
+            return
+        px, py, pz = out[p_key]
+        cx, cy, cz = out[c_key]
+        dx = cx - px
+        dz = cz - pz
+        dy_raw = cy - py
+        d_xz_sq = dx * dx + dz * dz
+        dy_geo = math.sqrt(max(0.0, target_len * target_len - d_xz_sq))
+        sign = 1.0 if dy_raw > 0.015 else (-1.0 if dy_raw < -0.015 else default_sign)
+        dy_new = sign * (abs(dy_raw) * 0.35 + dy_geo * 0.65)
+        out[c_key] = [round(cx, 3), round(_clamp(py + dy_new, -0.55, 0.55), 3), round(cz, 3)]
+
+    _constrain_link("L_Shoulder", "L_Elbow", 0.29 * s, -1.0)
+    _constrain_link("L_Elbow", "L_Wrist", 0.25 * s, -1.0)
+    _constrain_link("R_Shoulder", "R_Elbow", 0.29 * s, 1.0)
+    _constrain_link("R_Elbow", "R_Wrist", 0.25 * s, -1.0)
+
+    if "L_Wrist" in out and "R_Wrist" in out:
+        lw = out["L_Wrist"]
+        rw = out["R_Wrist"]
+        dx_wr = lw[0] - rw[0]
+        t_kw = _clamp((0.0 - rw[0]) / dx_wr, 0.0, 1.0) if abs(dx_wr) > 1e-4 else 0.25
+        out["Kuchiwari"] = [
+            round(rw[0] + t_kw * (lw[0] - rw[0]), 3),
+            round(rw[1] + t_kw * (lw[1] - rw[1]), 3),
+            round(rw[2] + t_kw * (lw[2] - rw[2]), 3),
+        ]
+        if "Bow_Top" in out:
+            out["Bow_Top"] = [round(lw[0], 3), round(lw[1], 3), round(out["Bow_Top"][2], 3)]
+        if "Bow_Bottom" in out:
+            out["Bow_Bottom"] = [round(lw[0], 3), round(lw[1], 3), round(out["Bow_Bottom"][2], 3)]
+    return out
+
+
 def _finalize_joints_and_metrics(
     aligned: dict[str, np.ndarray],
     vis: dict[str, float],
@@ -344,6 +391,7 @@ def _finalize_joints_and_metrics(
         "Bow_Bottom": [round(float(x), 3) for x in bow_bot_s],
         "Kuchiwari": [round(float(x), 3) for x in kuchiwari_s],
     }
+    joints = _enforce_bone_length_and_2d_consistency(joints, scale=scale)
 
     # 3D・2Dから物理パラメータ算出
     torso_vec = sh_mid_s - hip_mid_s
@@ -722,6 +770,88 @@ def _run_mmpose_on_frame(wb: Any, frame_bgr: np.ndarray) -> dict[str, Any] | Non
     }
 
 
+def _interpolate_low_conf_series(
+    series: list[np.ndarray],
+    vis_list: list[float],
+    times: list[float],
+    thr: float = 0.35,
+) -> list[np.ndarray]:
+    """
+    信頼度（visibility/score）が thr 未満のフレーム座標を、前後の高信頼度フレームから
+    時刻ベースで線形補間し、オクルージョン時のスパイクが平滑化に混入するのを防ぐ。
+    """
+    n = len(series)
+    if n <= 1:
+        return series
+    valid_idxs = [i for i, v in enumerate(vis_list) if float(v) >= thr]
+    if not valid_idxs or len(valid_idxs) == n:
+        return series
+
+    out = [np.asarray(p, dtype=np.float64).copy() for p in series]
+    first_v = valid_idxs[0]
+    last_v = valid_idxs[-1]
+    for i in range(first_v):
+        out[i] = out[first_v].copy()
+    for i in range(last_v + 1, n):
+        out[i] = out[last_v].copy()
+    for pos in range(len(valid_idxs) - 1):
+        i0, i1 = valid_idxs[pos], valid_idxs[pos + 1]
+        if i1 - i0 <= 1:
+            continue
+        t0, t1 = float(times[i0]), float(times[i1])
+        dt = max(1e-6, t1 - t0)
+        p0, p1 = out[i0], out[i1]
+        for j in range(i0 + 1, i1):
+            alpha = (float(times[j]) - t0) / dt
+            out[j] = p0 * (1.0 - alpha) + p1 * alpha
+    return out
+
+
+def _detect_bow_arrow_lines_2d(frame_bgr: np.ndarray) -> dict[str, Any]:
+    """
+    OpenCV (Canny + HoughLinesP) を用いて「会」フレーム上の和弓（垂直〜わずかな湾曲ライン）と
+    矢（水平ライン）を補助検出し、骨格推定を補完する参考指標を返す。
+    """
+    if cv2 is None or frame_bgr is None:
+        return {}
+    try:
+        h, w = frame_bgr.shape[:2]
+        if h < 40 or w < 40:
+            return {}
+        scale = 480.0 / max(h, w)
+        if scale < 1.0:
+            small = cv2.resize(frame_bgr, (max(32, int(w * scale)), max(32, int(h * scale))))
+        else:
+            small = frame_bgr
+        gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+        edges = cv2.Canny(cv2.GaussianBlur(gray, (5, 5), 0), 50, 150)
+        min_len = max(24, int(min(small.shape[:2]) * 0.14))
+        lines = cv2.HoughLinesP(edges, 1, math.pi / 180.0, threshold=36, minLineLength=min_len, maxLineGap=14)
+        if lines is None:
+            return {"bow_line_detected": False}
+        horiz_angles: list[float] = []
+        vert_count = 0
+        for ln in lines[:, 0, :]:
+            x1, y1, x2, y2 = float(ln[0]), float(ln[1]), float(ln[2]), float(ln[3])
+            dx, dy = x2 - x1, y2 - y1
+            length = math.hypot(dx, dy)
+            if length < min_len:
+                continue
+            ang = math.degrees(math.atan2(dy, dx))
+            if abs(ang) > 90.0:
+                ang = ang - 180.0 if ang > 0 else ang + 180.0
+            if abs(ang) <= 15.0:
+                horiz_angles.append(ang)
+            elif abs(ang) >= 72.0:
+                vert_count += 1
+        out: dict[str, Any] = {"bow_line_detected": vert_count >= 1}
+        if horiz_angles:
+            out["arrow_cv_tilt_deg"] = round(float(np.median(horiz_angles)), 1)
+        return out
+    except Exception:
+        return {}
+
+
 def _one_euro_filter(
     values: list[np.ndarray],
     timestamps: list[float],
@@ -852,6 +982,8 @@ def extract_media_biomechanics(
 
                 lw = _lm_2d(lms2d, _L_WRIST)
                 rw = _lm_2d(lms2d, _R_WRIST)
+                le = _lm_2d(lms2d, _L_EAR)
+                re = _lm_2d(lms2d, _R_EAR)
                 ls = _lm_2d(lms2d, _L_SHOULDER)
                 rs = _lm_2d(lms2d, _R_SHOULDER)
                 wrist_rel_h = (ls[1] + rs[1]) * 0.5 - (lw[1] + rw[1]) * 0.5
@@ -868,6 +1000,11 @@ def extract_media_biomechanics(
                     "lw_pos": np.array(joints["L_Wrist"], dtype=np.float64),
                     "rw_pos": np.array(joints["R_Wrist"], dtype=np.float64),
                     "head_pos": np.array(joints["Head"], dtype=np.float64),
+                    "joint_vis": {
+                        "lw_pos": float(lw[2]),
+                        "rw_pos": float(rw[2]),
+                        "head_pos": float(max(le[2], re[2])),
+                    },
                     "ear_sh_ratio": meta["ear_shoulder_ratio"],
                 })
 
@@ -893,6 +1030,11 @@ def extract_media_biomechanics(
                     "lw_pos": np.array(joints["L_Wrist"], dtype=np.float64),
                     "rw_pos": np.array(joints["R_Wrist"], dtype=np.float64),
                     "head_pos": np.array(joints["Head"], dtype=np.float64),
+                    "joint_vis": {
+                        "lw_pos": float(mm["sc"][_MM_L_WRIST]),
+                        "rw_pos": float(mm["sc"][_MM_R_WRIST]),
+                        "head_pos": float(max(mm["sc"][_MM_L_EAR], mm["sc"][_MM_R_EAR])),
+                    },
                     "ear_sh_ratio": meta["ear_shoulder_ratio"],
                 })
 
@@ -920,13 +1062,12 @@ def extract_media_biomechanics(
             base_ear_sh = float(np.median([ob["ear_sh_ratio"] for ob in observations[: max(1, n_obs // 5)]]))
 
             obs_times = [float(ob["t"]) for ob in observations]
-            smoothed_tracks = {
-                key: _one_euro_filter(
-                    [np.asarray(ob[key], dtype=np.float64) for ob in observations],
-                    obs_times,
-                )
-                for key in ("lw_pos", "rw_pos", "head_pos")
-            }
+            smoothed_tracks: dict[str, list[np.ndarray]] = {}
+            for key in ("lw_pos", "rw_pos", "head_pos"):
+                raw_series = [np.asarray(ob[key], dtype=np.float64) for ob in observations]
+                vis_series = [float((ob.get("joint_vis") or {}).get(key, 1.0)) for ob in observations]
+                clean_series = _interpolate_low_conf_series(raw_series, vis_series, obs_times, thr=0.35)
+                smoothed_tracks[key] = _one_euro_filter(clean_series, obs_times)
             speeds = [0.0]
             for i in range(1, n_obs):
                 dt = max(1e-3, obs_times[i] - obs_times[i - 1])
@@ -1027,9 +1168,18 @@ def extract_media_biomechanics(
             key_idx = n_obs // 2
             phase_indices = {"kai": key_idx}
 
-        # 動画でまだ MMPose を通していないキーフレーム・会フレームに MMPose Wholebody3d (133点) を適用
+        # 動画でまだ MMPose を通していないキーフレーム・会区間の代表複数フレームに MMPose Wholebody3d (133点) を適用
         if wb is not None:
-            target_idxs = sorted(set(list(phase_indices.values()) + [key_idx]))[:4]
+            kai_sample_idxs: list[int] = []
+            if len(kai_indices) >= 3:
+                kai_sample_idxs = [
+                    kai_indices[len(kai_indices) // 4],
+                    key_idx,
+                    kai_indices[(3 * len(kai_indices)) // 4],
+                ]
+            else:
+                kai_sample_idxs = list(kai_indices)
+            target_idxs = sorted(set(list(phase_indices.values()) + kai_sample_idxs))[:6]
             for tidx in target_idxs:
                 ob = observations[tidx]
                 if ob["mm_res"] is None:
@@ -1048,14 +1198,29 @@ def extract_media_biomechanics(
         if rep_obs.get("mm_res") is not None:
             dominant_angle = rep_obs["mm_res"]["camera_angle"]
 
-        # 会区間の複数サンプル中央値でパラメータを安定化
-        if len(kai_indices) >= 2 and rep_obs.get("mm_res") is None:
+        # 会区間の複数サンプル中央値でパラメータと3D関節座標を安定化（1フレームのノイズを除去）
+        kai_pool = [observations[i] for i in kai_indices if observations[i].get("mm_res") is not None]
+        if len(kai_pool) < 2 and len(kai_indices) >= 2 and rep_obs.get("mm_res") is None:
+            kai_pool = [observations[i] for i in kai_indices]
+        if len(kai_pool) >= 2:
             for k in (
                 "trunk_tilt_pitch", "trunk_tilt_roll", "shoulder_draw_level",
                 "height_scale", "shoulder_width_scale", "draw_length_ratio",
                 "torikake_depth", "elbow_back_depth", "oshide_angle_y",
             ):
-                rep_meta[k] = round(float(np.median([observations[i]["meta"][k] for i in kai_indices])), 2)
+                rep_meta[k] = round(float(np.median([ob["meta"][k] for ob in kai_pool])), 2)
+            fused_kai_joints: dict[str, list[float]] = {}
+            for jk in rep_obs["joints"].keys():
+                pts = [ob["joints"][jk] for ob in kai_pool if jk in ob["joints"]]
+                if pts:
+                    med_pt = np.median(np.array(pts, dtype=np.float64), axis=0)
+                    fused_kai_joints[jk] = [round(float(v), 3) for v in med_pt]
+            if fused_kai_joints:
+                rep_obs = dict(rep_obs)
+                rep_obs["joints"] = _enforce_bone_length_and_2d_consistency(
+                    fused_kai_joints,
+                    scale=float(rep_meta.get("height_scale", 1.0)),
+                )
 
         phase_labels = {
             "uchiokoshi": "1. Uchiokoshi",
@@ -1123,10 +1288,11 @@ def extract_media_biomechanics(
             arm_scale=1.0 + eff_dr * 0.003,
         )
         kai_deviations = compute_ideal_kai_deviations(rep_obs["joints"], ideal_joints, user_profile=prof)
-        shaped_joints = build_kai_posture_joints_from_metrics(
-            {**rep_meta, "kai_deviations": kai_deviations},
-            ideal_joints,
-        )
+        raw_measured_joints = {
+            jk: [round(float(v), 3) for v in vals]
+            for jk, vals in rep_obs["joints"].items()
+            if isinstance(vals, (list, tuple)) and len(vals) == 3
+        }
 
         posture_3d: dict[str, Any] = {
             "camera_angle": dominant_angle,
@@ -1139,7 +1305,7 @@ def extract_media_biomechanics(
             "torikake_depth": rep_meta["torikake_depth"],
             "elbow_back_depth": rep_meta["elbow_back_depth"],
             "oshide_angle_y": rep_meta["oshide_angle_y"],
-            "measured_joints_3d": shaped_joints,
+            "measured_joints_3d": raw_measured_joints,
             "ideal_joints_3d": ideal_joints,
             "kai_deviations": kai_deviations,
             "fusion_mode": "single_view",
@@ -1154,6 +1320,14 @@ def extract_media_biomechanics(
             posture_3d["mmpose_tenouchi_score"] = rep_meta["mmpose_tenouchi_score"]
         if "foot_stance_px_diff" in rep_meta:
             posture_3d["foot_stance_px_diff"] = rep_meta["foot_stance_px_diff"]
+        hanare_t_sec: float | None = None
+        if is_video and n_obs >= 2:
+            hanare_t_sec = round(float(observations[hanare_idx]["t"]), 2)
+        bow_arrow_cv = _detect_bow_arrow_lines_2d(rep_obs.get("frame"))
+        if bow_arrow_cv.get("bow_line_detected") is not None:
+            posture_3d["bow_line_detected"] = bool(bow_arrow_cv["bow_line_detected"])
+        if "arrow_cv_tilt_deg" in bow_arrow_cv:
+            posture_3d["arrow_cv_tilt_deg"] = bow_arrow_cv["arrow_cv_tilt_deg"]
         if profile_label:
             posture_3d["user_profile_label"] = profile_label
 
@@ -1170,12 +1344,15 @@ def extract_media_biomechanics(
                 "kai_sway_cm": kai_sway_cm,
                 "shrug_drop_pct": shrug_drop_pct,
                 "hanare_jerk": round(hanare_jerk, 2),
+                "hanare_t_sec": hanare_t_sec,
                 "hakama_interpolated": rep_meta["hakama_interpolated"],
                 "pose_visibility_avg": rep_meta["pose_visibility_avg"],
                 "hayake_warning": is_hayake,
                 "hayake_threshold_sec": round(hayake_thr_sec, 2),
                 "pose_engine": pose_engine,
                 "mmpose_tenouchi_score": rep_meta.get("mmpose_tenouchi_score"),
+                "bow_line_detected": bow_arrow_cv.get("bow_line_detected"),
+                "arrow_cv_tilt_deg": bow_arrow_cv.get("arrow_cv_tilt_deg"),
             },
             "keyframes_jpeg": keyframes_jpeg,
         }
@@ -1253,11 +1430,19 @@ def fuse_dual_view_biomechanics(
 
     m_a = primary_xz.get("measured_metrics") or {}
     m_b = depth_src.get("measured_metrics") or {}
+    t_han_a = m_a.get("hanare_t_sec")
+    t_han_b = m_b.get("hanare_t_sec")
+    hanare_sync_diff = (
+        round(abs(float(t_han_a) - float(t_han_b)), 2)
+        if isinstance(t_han_a, (int, float)) and isinstance(t_han_b, (int, float))
+        else None
+    )
     merged_metrics = {
         "kai_duration_sec": max(float(m_a.get("kai_duration_sec", 0.0)), float(m_b.get("kai_duration_sec", 0.0))),
         "kai_sway_cm": round((float(m_a.get("kai_sway_cm", 0.0)) + float(m_b.get("kai_sway_cm", 0.0))) * 0.5, 2),
         "shrug_drop_pct": round((float(m_a.get("shrug_drop_pct", 0.0)) + float(m_b.get("shrug_drop_pct", 0.0))) * 0.5, 1),
         "hanare_jerk": max(float(m_a.get("hanare_jerk", 0.0)), float(m_b.get("hanare_jerk", 0.0))),
+        "hanare_sync_diff_sec": hanare_sync_diff,
         "hakama_interpolated": bool(m_a.get("hakama_interpolated") or m_b.get("hakama_interpolated")),
         "pose_visibility_avg": round(avg_vis, 3),
         "hayake_warning": bool(m_a.get("hayake_warning") or m_b.get("hayake_warning")),
@@ -1358,8 +1543,8 @@ def build_kai_posture_joints_from_metrics(
     sh_lvl = _clamp(float(posture_params.get("shoulder_draw_level", 0.0)), -10.0, 10.0)
     dev = posture_params.get("kai_deviations") if isinstance(posture_params.get("kai_deviations"), dict) else {}
 
-    oshide_dz = _clamp(float(dev.get("oshide_z_diff_cm", 0.0)) / 100.0, -0.14, 0.14)
-    mete_elb_dz = _clamp(float(dev.get("mete_elbow_z_diff_cm", sh_lvl * 1.4)) / 100.0, -0.14, 0.14)
+    oshide_dz = _clamp(float(dev.get("oshide_z_diff_cm", 0.0)) / 100.0, -0.09, 0.10)
+    mete_elb_dz = _clamp(float(dev.get("mete_elbow_z_diff_cm", sh_lvl * 1.4)) / 100.0, -0.09, 0.10)
     if abs(sh_lvl) > 0.1:
         j["R_Shoulder"][2] = round(j["R_Shoulder"][2] + sh_lvl * 0.004, 3)
         j["L_Shoulder"][2] = round(j["L_Shoulder"][2] - sh_lvl * 0.003, 3)
@@ -1539,7 +1724,8 @@ def fuse_with_gemini_scores(
                 p_out["ideal_joints_3d"],
                 user_profile=user_profile,
             )
-        p_out["measured_joints_3d"] = build_kai_posture_joints_from_metrics(p_out, p_out["ideal_joints_3d"])
+        if not isinstance(p_out.get("measured_joints_3d"), dict):
+            p_out["measured_joints_3d"] = build_kai_posture_joints_from_metrics(p_out, p_out["ideal_joints_3d"])
         p_out["score_source"] = "hybrid_mmpose_gemini" if "mmpose" in str(p_out.get("pose_engine", "")) else "hybrid_mediapipe_gemini"
         return final_scores, p_out
 

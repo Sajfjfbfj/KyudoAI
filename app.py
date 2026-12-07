@@ -4224,9 +4224,14 @@ _STOP_QUERY_TERMS = {
     "絶対", "本当", "実際", "具体的", "普通", "大切", "重要", "注意", "禁止",
 }
 _PAPER_RELEVANCE_TERMS = (
-    "弓道", "和弓", "弓", "武道", "射", "矢", "離れ", "早気", "もたれ", "手の内",
-    "角見", "スポーツ", "体育", "運動", "筋電", "重心", "床反力", "姿勢", "骨格",
-    "ジストニア", "イップス", "メンタルトレーニング", "kyudo", "archery", "budo",
+    "弓道", "和弓", "弓", "射法", "射技", "離れ", "早気", "もたれ", "手の内",
+    "角見", "筋電", "emg", "重心", "床反力", "姿勢", "骨格", "動作解析", "生体力学",
+    "運動学", "ジストニア", "イップス", "メンタルトレーニング", "kyudo", "archery", "biomechanics",
+)
+_PAPER_EXCLUDE_TERMS = (
+    "メディア", "大衆文化", "国際化", "教育史", "武道史", "歴史的", "思想", "哲学",
+    "文学", "観光", "社会学", "政治", "経済", "ジェンダー", "映画", "マンガ", "アニメ",
+    "pop culture", "media", "globalization", "history", "sociology",
 )
 
 
@@ -4390,6 +4395,8 @@ def _collect_grounding_from_response(resp_obj, seen_urls: set, web_sources: list
 
 def _is_relevant_kyudo_paper(paper: dict) -> bool:
     blob = f"{paper.get('title', '')} {paper.get('journal', '')}".lower()
+    if any(ex in blob for ex in _PAPER_EXCLUDE_TERMS):
+        return False
     return any(t in blob for t in _PAPER_RELEVANCE_TERMS)
 
 
@@ -4886,6 +4893,26 @@ def build_video_learning_hint(obs_data: dict | None = None) -> str:
             lines.append(f"- 類似動画ケース（角度:{case.get('camera_angle', 'front')} / 課題:{c_iss}）: {c_sum}")
 
     return ("\n" + "\n".join(lines) + "\n\n") if len(lines) > 1 else ""
+
+
+def _build_muscle_score_directives(muscle_scores: dict | None) -> dict[str, dict[str, Any]]:
+    """スコア閾値に基づき、LLMが数値と矛盾する解説を書かないための構造化判定フラグを生成する"""
+    if not isinstance(muscle_scores, dict):
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for k, raw_v in muscle_scores.items():
+        try:
+            v = round(float(raw_v), 1)
+        except (TypeError, ValueError):
+            continue
+        if v >= 80.0:
+            flag = "良好（長所として褒める・維持。課題や力みとして否定しない）"
+        elif v >= 65.0:
+            flag = "概ね良好（軽微な微調整の余地のみ言及可）"
+        else:
+            flag = "要改善（重点的に課題を指摘し改善ドリルを提案）"
+        out[str(k)] = {"score": v, "directive": flag}
+    return out
 
 
 def build_personal_biomechanics_delta(
@@ -8189,13 +8216,21 @@ def get_local_response(user_input: str, char_name: str) -> str:
 
 # ==================== 3D立体骨格＆筋肉活動可視化関数（Linear Cyber Dark スタイル） ====================
 def create_muscle_radar_chart(muscle_scores: dict):
-    categories = list(muscle_scores.keys())
-    values = list(muscle_scores.values())
-    
+    _short_labels = {
+        "首肩の脱力(僧帽筋)": "首肩の脱力<br>(僧帽筋)",
+        "背中の引き込み(広背筋)": "背中の引き込み<br>(広背筋)",
+        "胸郭の広がり(深呼吸)": "胸郭の広がり<br>(深呼吸)",
+        "体幹・丹田の安定": "体幹・丹田<br>の安定",
+        "手の内の柔らかさ": "手の内の<br>柔らかさ",
+        "十文字の伸び合い": "十文字の<br>伸び合い",
+    }
+    categories = [_short_labels.get(str(k), str(k)) for k in muscle_scores.keys()]
+    values = [max(0.0, min(100.0, float(v))) for v in muscle_scores.values()]
+
     # レーダーチャートを閉じるために先頭要素を末尾に追加
     categories_closed = categories + [categories[0]]
     values_closed = values + [values[0]]
-    
+
     benchmark_values = [85] * len(categories_closed)
     fig = go.Figure()
     fig.add_trace(go.Scatterpolar(
@@ -8214,18 +8249,23 @@ def create_muscle_radar_chart(muscle_scores: dict):
         marker=dict(size=6, color='#5b84c4'),
         name='今回の推定筋活動バランス'
     ))
-    
+
     fig.update_layout(
+        dragmode=False,
         polar=dict(
             radialaxis=dict(
                 visible=True,
                 range=[0, 100],
+                autorange=False,
+                tickvals=[20, 40, 60, 80, 100],
                 tickfont=dict(size=10, color='rgba(120,113,108,0.95)'),
                 gridcolor='rgba(120,113,108,0.25)',
                 linecolor='rgba(120,113,108,0.25)'
             ),
             angularaxis=dict(
-                tickfont=dict(size=11, color='rgba(120,113,108,1)'),
+                rotation=90,
+                direction='clockwise',
+                tickfont=dict(size=10.5, color='rgba(120,113,108,1)'),
                 gridcolor='rgba(120,113,108,0.25)',
                 linecolor='rgba(120,113,108,0.25)'
             ),
@@ -8233,13 +8273,13 @@ def create_muscle_radar_chart(muscle_scores: dict):
         ),
         paper_bgcolor='rgba(0,0,0,0)',
         plot_bgcolor='rgba(0,0,0,0)',
-        margin=dict(l=35, r=35, t=40, b=25),
-        height=360,
+        margin=dict(l=68, r=68, t=58, b=38),
+        height=370,
         showlegend=True,
         legend=dict(
             orientation="h",
             yanchor="bottom",
-            y=1.06,
+            y=1.08,
             xanchor="center",
             x=0.5,
             font=dict(size=11)
@@ -8248,20 +8288,20 @@ def create_muscle_radar_chart(muscle_scores: dict):
     return fig
 
 def create_3d_kyudo_skeleton(posture_params: dict, view_mode: str = "front"):
-    # 傾きパラメータの取得（デフォルト安全値）
-    tilt_pitch = float(posture_params.get("trunk_tilt_pitch", 0.0)) # 前後傾き
-    tilt_roll = float(posture_params.get("trunk_tilt_roll", 0.0))   # 左右傾き
-    elbow_offset = float(posture_params.get("shoulder_draw_level", 0.0)) * 0.02 # 妻手肘の上下
+    # 傾きパラメータの取得（外れ値で骨格が破綻しないよう安全範囲にクランプ）
+    tilt_pitch = max(-15.0, min(15.0, float(posture_params.get("trunk_tilt_pitch", 0.0) or 0.0)))
+    tilt_roll = max(-15.0, min(15.0, float(posture_params.get("trunk_tilt_roll", 0.0) or 0.0)))
+    elbow_offset = max(-0.18, min(0.18, float(posture_params.get("shoulder_draw_level", 0.0) or 0.0) * 0.02))
 
     # 人によって骨格・身長・肩幅・腕の長さが違うため体格パラメータを反映
-    height_scale = max(0.80, min(1.25, float(posture_params.get("height_scale", 1.0))))
-    shoulder_width_scale = max(0.80, min(1.25, float(posture_params.get("shoulder_width_scale", 1.0))))
-    arm_scale = max(0.80, min(1.25, 1.0 + float(posture_params.get("draw_length_ratio", 0.0)) * 0.003))
+    height_scale = max(0.80, min(1.25, float(posture_params.get("height_scale", 1.0) or 1.0)))
+    shoulder_width_scale = max(0.80, min(1.25, float(posture_params.get("shoulder_width_scale", 1.0) or 1.0)))
+    arm_scale = max(0.80, min(1.25, 1.0 + float(posture_params.get("draw_length_ratio", 0.0) or 0.0) * 0.003))
 
     # 上からの視点（俯瞰）で重要になる前後ズレのパラメータ
-    torikake_depth = float(posture_params.get("torikake_depth", 0.0)) * 0.02       # 取り懸けの前後ズレ
-    elbow_back_depth = float(posture_params.get("elbow_back_depth", 0.0)) * 0.02   # 妻手肘の後ろ張り出し補正
-    oshide_angle_y = float(posture_params.get("oshide_angle_y", 0.0)) * 0.02       # 押手の前後ズレ
+    torikake_depth = max(-0.20, min(0.20, float(posture_params.get("torikake_depth", 0.0) or 0.0) * 0.02))
+    elbow_back_depth = max(-0.20, min(0.20, float(posture_params.get("elbow_back_depth", 0.0) or 0.0) * 0.02))
+    oshide_angle_y = max(-0.20, min(0.20, float(posture_params.get("oshide_angle_y", 0.0) or 0.0) * 0.02))
 
     # -----------------------------------------------------------
     # 3Dキーポイント座標系: x=左右(+右), y=前後(-が射手の前面/的方向), z=天地
@@ -8348,6 +8388,32 @@ def create_3d_kyudo_skeleton(posture_params: dict, view_mode: str = "front"):
             "Kuchiwari": [0.0, _ay, round(_az + 0.003 * _hs, 3)],
         }
 
+    # 3D座標の異常値・NaNサニタイズ（外れ値で頭上へ棒が突き抜ける等の描画破綻を防止）
+    for _jk in _req_joint_keys:
+        _pt = joints.get(_jk)
+        _ipt = ideal_joints[_jk]
+        if not isinstance(_pt, (list, tuple)) or len(_pt) != 3 or any(not math.isfinite(float(v)) for v in _pt):
+            joints[_jk] = list(_ipt)
+        else:
+            _z_lo = 1.60 * height_scale if _jk == "Bow_Top" else (0.50 * height_scale if _jk in ("L_Wrist", "R_Wrist", "Kuchiwari") else 0.0)
+            _z_hi = 2.55 * height_scale if _jk == "Bow_Top" else (0.90 * height_scale if _jk == "Bow_Bottom" else 2.05 * height_scale)
+            joints[_jk] = [
+                round(max(-1.25, min(1.25, float(_pt[0]))), 3),
+                round(max(-0.55, min(0.55, float(_pt[1]))), 3),
+                round(max(_z_lo, min(_z_hi, float(_pt[2]))), 3),
+            ]
+
+    # 会の横基準線（矢筋ライン・理想の会シルエットの上肢）の高さを動画の矢と同じ高さに揃える
+    _arrow_z_meas = round((joints["L_Wrist"][2] + joints["R_Wrist"][2]) * 0.5, 3)
+    _ideal_arrow_z = (ideal_joints["L_Wrist"][2] + ideal_joints["R_Wrist"][2]) * 0.5
+    _dz_ideal = _arrow_z_meas - _ideal_arrow_z
+    for _ak in ("L_Wrist", "R_Wrist", "Kuchiwari", "L_Elbow", "R_Elbow", "Bow_Top", "Bow_Bottom"):
+        ideal_joints[_ak] = [
+            ideal_joints[_ak][0],
+            ideal_joints[_ak][1],
+            round(ideal_joints[_ak][2] + _dz_ideal, 3),
+        ]
+
     def _bow_curve_pts(bow_bot, grip, bow_top, bulge_x: float = 0.14):
         pts = []
         for t in (0.0, 0.25, 0.5, 0.75, 1.0):
@@ -8390,30 +8456,7 @@ def create_3d_kyudo_skeleton(posture_params: dict, view_mode: str = "front"):
 
     fig = go.Figure()
 
-    # 1) 理想の「会」基準シルエット（半透明緑の破線：正面三重十文字／第4のねらい）
-    ideal_bones = [
-        ("Head", "Neck"), ("Neck", "Chest"), ("Chest", "Pelvis"),
-        ("Chest", "L_Shoulder"), ("L_Shoulder", "L_Elbow"), ("L_Elbow", "L_Wrist"),
-        ("Chest", "R_Shoulder"), ("R_Shoulder", "R_Elbow"), ("R_Elbow", "R_Wrist"),
-        ("Pelvis", "L_Hip"), ("L_Hip", "L_Foot"), ("Pelvis", "R_Hip"), ("R_Hip", "R_Foot"),
-        ("L_Wrist", "R_Wrist"),
-    ]
-    ix, iy, iz = [], [], []
-    for s_k, e_k in ideal_bones:
-        p1, p2 = ideal_joints[s_k], ideal_joints[e_k]
-        ix.extend([p1[0], p2[0], None])
-        iy.extend([p1[1], p2[1], None])
-        iz.extend([p1[2], p2[2], None])
-    fig.add_trace(go.Scatter3d(
-        x=ix, y=iy, z=iz,
-        mode='lines',
-        line=dict(color='rgba(16, 185, 129, 0.45)', width=3, dash='dash'),
-        hoverinfo='none',
-        showlegend=True,
-        name="理想の会（基準：三重十文字／第4のねらい）"
-    ))
-
-    # 2) 実測骨格ボーンの描画
+    # 1) 実測骨格ボーンの描画
     for start, end, color, width in bones:
         p1 = joints[start]
         p2 = joints[end]
@@ -8496,7 +8539,7 @@ def create_3d_kyudo_skeleton(posture_params: dict, view_mode: str = "front"):
         fig.add_trace(go.Scatter3d(
             x=[-x_limit, x_limit],
             y=[-0.10, -0.10],
-            z=[1.53 * height_scale, 1.53 * height_scale],
+            z=[_arrow_z_meas, _arrow_z_meas],
             mode='lines',
             line=dict(color='rgba(148, 163, 184, 0.70)', width=2, dash='dot'),
             hoverinfo='none',
@@ -8520,7 +8563,7 @@ def create_3d_kyudo_skeleton(posture_params: dict, view_mode: str = "front"):
 
     if view_mode == "top":
         camera_cfg = dict(
-            eye=dict(x=0.0, y=-0.04, z=2.85),
+            eye=dict(x=0.0, y=-0.001, z=3.20),
             center=dict(x=0.0, y=0.0, z=0.0),
             up=dict(x=0.0, y=1.0, z=0.0)
         )
@@ -8829,8 +8872,12 @@ camera_angle は "front" / "side" / "top" / "oblique" のいずれか（真上�
                     _delta_txt = f"- {_src_lbl}({personal_delta.get('sample_count', 0)}件平均)との比較: " + " / ".join(_dparts) + "\n"
             _prof_lbl = (posture_data or {}).get("user_profile_label") or user_bio_profile.get("profile_label", "")
             _prof_txt = f"- 適用された個人最適化基準: {_prof_lbl}\n" if _prof_lbl else ""
-            _dev_findings = (posture_data or {}).get("kai_deviations", {}).get("findings") if isinstance((posture_data or {}).get("kai_deviations"), dict) else None
-            _dev_txt = ("- 理想の会（正面三重十文字・第4のねらい）とのズレ診断: " + " / ".join(_dev_findings) + "\n") if _dev_findings else ""
+            _score_directives = _build_muscle_score_directives(muscle_data)
+            _dir_txt = (
+                f"- 数値整合性確定フラグ（絶対遵守：良好項目を力み・崩れと否定しないこと）: {json.dumps(_score_directives, ensure_ascii=False)}\n"
+                if _score_directives
+                else ""
+            )
             obs_summary_block = (
                 f"\n【映像・画像の立体観察＋実測結果（事実データ）】\n"
                 f"{_prof_txt}"
@@ -8839,8 +8886,9 @@ camera_angle は "front" / "side" / "top" / "oblique" のいずれか（真上�
                 f"- 見えた課題: {', '.join(str(x) for x in ((obs_data or {}).get('observed_issues') or []))}\n"
                 f"- 動作観察メモ: {(obs_data or {}).get('visual_facts', '')}\n"
                 f"- ハイブリッド筋活動スコア: {json.dumps(muscle_data, ensure_ascii=False)}\n"
-                f"- 3D姿勢数値(信頼度除外): {json.dumps({k: v for k, v in (posture_data or {}).items() if k not in ('measured_joints_3d', 'ideal_joints_3d', 'personal_delta')}, ensure_ascii=False)}\n"
-                f"{bio_telemetry_block}{_dev_txt}{_delta_txt}"
+                f"{_dir_txt}"
+                f"- 3D姿勢数値(信頼度除外): {json.dumps({k: v for k, v in (posture_data or {}).items() if k not in ('measured_joints_3d', 'ideal_joints_3d', 'personal_delta', 'kai_frame_b64', 'kai_deviations')}, ensure_ascii=False)}\n"
+                f"{bio_telemetry_block}{_delta_txt}"
             )
 
         json_output_rule = ""
@@ -9050,9 +9098,12 @@ camera_angle は "front" / "side" / "top" / "oblique" のいずれか（真上�
                     pass
 
 
-def render_analysis_visualizations(muscle_data, posture_data, key_suffix):
+def render_analysis_visualizations(muscle_data, posture_data, key_suffix, is_latest: bool = True):
     if not muscle_data or not posture_data:
         return
+    if not is_latest:
+        if not st.toggle("📊 この回の筋活動バランス・3D骨格を表示", value=False, key=f"show_hist_viz_{key_suffix}"):
+            return
 
     st.markdown("#### 🧬 3D立体骨格アライメント ＆ 筋活動バランス")
     st.caption("📚 引用・解析基準（査読学術論文）：日本武道学会『武道学研究』（細谷・森1996、細谷・加賀2002、佐藤2010）／ 『スポーツ産業学研究』（細谷ら2002）／ 日本体育学会・日本機械学会（EMG・CoP研究）")
@@ -9125,68 +9176,79 @@ def render_analysis_visualizations(muscle_data, posture_data, key_suffix):
     with bio_c3:
         st.metric("EMG筋活動バランス", _emg_status, delta=_delta_emg)
 
-    # 時系列実測指標（動画解析時）
-    _kai_sec = posture_data.get("kai_duration_sec")
-    _kai_sway = posture_data.get("kai_sway_cm")
-    _shrug_pct = posture_data.get("shrug_drop_pct")
-    _hayake_thr = float(posture_data.get("hayake_threshold_sec", 1.3) or 1.3)
-    _timing_notes = []
-    if _kai_sec is not None and float(_kai_sec) > 0:
-        _hayake_lbl = " ⚠️早気傾向" if float(_kai_sec) < _hayake_thr else ""
-        _timing_notes.append(f"会の保持時間: **{float(_kai_sec):.1f}秒**{_hayake_lbl}")
-    if _kai_sway is not None and float(_kai_sway) > 0:
-        _timing_notes.append(f"会での揺れ幅: **±{float(_kai_sway):.1f}cm**")
-    if _shrug_pct is not None and abs(float(_shrug_pct)) > 0.1:
-        _timing_notes.append(f"打起し→会の肩すくみ変化: **{float(_shrug_pct):+.1f}%**")
-    if _timing_notes:
-        st.caption("⏱️ 時系列実測: " + " ｜ ".join(_timing_notes))
-    if posture_data.get("user_profile_label"):
-        st.caption(f"🎯 個人最適化基準: {posture_data['user_profile_label']}")
-    if _rel:
-        st.caption(
-            f"🧭 視点別計測信頼度 — 前傾後傾: {_rel.get('trunk_pitch', '-')} ／ "
-            f"左右軸: {_rel.get('trunk_roll', '-')} ／ 肩水平: {_rel.get('shoulder_level', '-')} ／ 矢筋奥行き: {_rel.get('depth_yaju', '-')}"
-        )
-
     st.markdown("**🕸️ 筋活動バランス（脱力と深層筋連動）**")
     radar_fig = create_muscle_radar_chart(muscle_data)
-    st.plotly_chart(radar_fig, use_container_width=True, key=f"radar_chart_{key_suffix}")
-
-    _kai_dev = posture_data.get("kai_deviations") if isinstance(posture_data.get("kai_deviations"), dict) else {}
-    if _kai_dev and _kai_dev.get("findings"):
-        _dev_bullets = "\n".join(f"- {item}" for item in _kai_dev["findings"])
-        st.markdown(f"**🎯 理想の「会」（正面三重十文字・第4のねらい）とのズレ診断**\n{_dev_bullets}")
+    st.plotly_chart(
+        radar_fig,
+        use_container_width=True,
+        key=f"radar_chart_{key_suffix}",
+        config={"staticPlot": True, "displayModeBar": False},
+    )
 
     _cam_angle = str(posture_data.get("camera_angle", "front")).lower()
-    st.markdown("**🧍‍♂️ 3D立体骨格アライメント（多角的4視点：正面・真上・左側面・右側面／各ビュー360°回転可能）**")
+    st.markdown("**🧍‍♂️ 3D立体骨格アライメント（360°回転可能）**")
     if _cam_angle == "top":
         st.info("🎥 検出アングル：**真上（俯瞰）撮影** — 矢筋・肩線・妻手肘の前後アライメントと胴造りの捻じれを重点解析しています。")
     _sk_mode_label = "実測3Dキーポイント反映モデル" if _has_measured_3d else "体格補正推定モデル"
-    st.caption(f"{_sk_mode_label}です。正面・真上（俯瞰）・左側面（押手側）・右側面（妻手側）の4視点から同時にアライメントを確認でき、各グラフはドラッグで360°回転できます。")
+    st.caption(f"{_sk_mode_label}です。グラフをドラッグして正面・真上・左右側面など好きな角度から確認できます。")
 
-    col_r1_1, col_r1_2 = st.columns(2)
-    if _cam_angle == "top":
-        with col_r1_1:
-            st.markdown("🔝 **真上（俯瞰）ビュー（撮影アングル一致・重点解析）**")
-            st.plotly_chart(create_3d_kyudo_skeleton(posture_data, view_mode="top"), use_container_width=True, key=f"skeleton_top_chart_{key_suffix}")
-        with col_r1_2:
-            st.markdown("📐 **正面・全体ビュー（全身・口割・三重十文字）**")
-            st.plotly_chart(create_3d_kyudo_skeleton(posture_data, view_mode="front"), use_container_width=True, key=f"skeleton_chart_{key_suffix}")
-    else:
-        with col_r1_1:
-            st.markdown("📐 **正面・全体ビュー（全身・口割・三重十文字）**")
-            st.plotly_chart(create_3d_kyudo_skeleton(posture_data, view_mode="front"), use_container_width=True, key=f"skeleton_chart_{key_suffix}")
-        with col_r1_2:
-            st.markdown("🔝 **真上（俯瞰）ビュー（矢筋・肩線・妻手肘の位置）**")
-            st.plotly_chart(create_3d_kyudo_skeleton(posture_data, view_mode="top"), use_container_width=True, key=f"skeleton_top_chart_{key_suffix}")
-
-    col_r2_1, col_r2_2 = st.columns(2)
-    with col_r2_1:
-        st.markdown("◀️ **左側面ビュー（押手側・的側：反り屈み＆弓の垂直軸）**")
-        st.plotly_chart(create_3d_kyudo_skeleton(posture_data, view_mode="left_side"), use_container_width=True, key=f"skeleton_left_chart_{key_suffix}")
-    with col_r2_2:
-        st.markdown("▶️ **右側面ビュー（妻手/勝手側：妻手肘の収まり＆前後傾）**")
-        st.plotly_chart(create_3d_kyudo_skeleton(posture_data, view_mode="right_side"), use_container_width=True, key=f"skeleton_right_chart_{key_suffix}")
+    _init_view = "top" if _cam_angle == "top" else "front"
+    _skel_fig = create_3d_kyudo_skeleton(posture_data, view_mode=_init_view)
+    _skel_fig.update_layout(height=360)
+    st.markdown(
+        """
+        <style>
+        @media (hover: none) and (pointer: coarse), (max-width: 768px) {
+            [class*="st-key-skel_wrap_"] {
+                padding-left: 26px !important;
+                padding-right: 26px !important;
+                touch-action: pan-y !important;
+            }
+            [class*="st-key-skel_wrap_"] .js-plotly-plot,
+            [class*="st-key-skel_wrap_"] canvas {
+                touch-action: pan-y !important;
+            }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    with st.container(key=f"skel_wrap_{key_suffix}"):
+        st.plotly_chart(
+            _skel_fig,
+            use_container_width=True,
+            key=f"skeleton_chart_{key_suffix}_{_init_view}",
+            config={"scrollZoom": False},
+        )
+    components.html(
+        """
+        <script>
+        (function(){
+            try {
+                var D = window.parent.document;
+                var isTouch = window.parent.matchMedia("(hover: none) and (pointer: coarse)").matches || ('ontouchstart' in window.parent);
+                if (!isTouch || D._yumiqa3dTouchInit) return;
+                D._yumiqa3dTouchInit = true;
+                D.addEventListener('touchstart', function(e) {
+                    var wrap = e.target && e.target.closest ? e.target.closest('[class*="st-key-skel_wrap_"]') : null;
+                    if (!wrap) {
+                        D.querySelectorAll('[class*="st-key-skel_wrap_"] canvas').forEach(function(c){ c.style.pointerEvents = 'none'; });
+                        return;
+                    }
+                    var cvs = wrap.querySelector('canvas');
+                    if (cvs && cvs.style.pointerEvents === 'none') {
+                        cvs.style.pointerEvents = 'auto';
+                    }
+                }, {passive: true, capture: true});
+                D.addEventListener('scroll', function() {
+                    D.querySelectorAll('[class*="st-key-skel_wrap_"] canvas').forEach(function(c){ c.style.pointerEvents = 'none'; });
+                }, {passive: true, capture: true});
+            } catch(e) {}
+        })();
+        </script>
+        """,
+        height=0,
+    )
     st.divider()
 
 
@@ -9312,10 +9374,14 @@ for idx, msg in enumerate(st.session_state.messages):
                     mem_tags = "、".join(msg["memory_items"])
                     st.markdown(f'<div class="memory-badge"><span>🧠</span><span>メモリを更新しました（{html.escape(str(mem_tags))}）</span></div>', unsafe_allow_html=True)
 
-                # 3D立体骨格 ＆ 筋活動レーダーチャートがメッセージに含まれる場合
+                # 3D立体骨格 ＆ 筋活動レーダーチャートがメッセージに含まれる場合（最新のみ即時表示・過去分は軽量トグル）
                 if "muscle_data" in msg and "posture_data" in msg:
+                    _last_viz_idx = max(
+                        (i for i, m in enumerate(st.session_state.messages) if "muscle_data" in m and "posture_data" in m),
+                        default=-1,
+                    )
                     render_analysis_visualizations(
-                        msg["muscle_data"], msg["posture_data"], idx
+                        msg["muscle_data"], msg["posture_data"], idx, is_latest=(idx == _last_viz_idx)
                     )
 
                 st.markdown(msg["content"])
