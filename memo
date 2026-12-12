@@ -7,3 +7,8 @@ git commit -m "説明メッセージ"
 git push origin main
 
 python export_feedback_log.py
+
+snyk test
+snyk code test
+cd "C:\Users\user\Desktop\お遊び"
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000

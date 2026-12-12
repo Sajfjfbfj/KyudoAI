@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import Security
 
 struct WebViewContainer: UIViewRepresentable {
     @Binding var isLoading: Bool
@@ -7,6 +8,83 @@ struct WebViewContainer: UIViewRepresentable {
     static let appURL = "https://aikyudo-6d3n8m5yhzqubjdnr4bbax.streamlit.app/"
     private static let authTokenKey = "yumiqa_auth_token"
     private static let lastAuthTokenKey = "yumiqa_last_auth_token"
+    private static let authTokenService = Bundle.main.bundleIdentifier ?? "com.yumiqa.app"
+
+    private static func authTokenQuery() -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: authTokenService,
+            kSecAttrAccount as String: authTokenKey
+        ]
+    }
+
+    private static func loadAuthToken() -> String? {
+        let defaults = UserDefaults.standard
+        var result: CFTypeRef?
+        var query = authTokenQuery()
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+
+        if status == errSecSuccess {
+            defaults.removeObject(forKey: authTokenKey)
+            defaults.removeObject(forKey: lastAuthTokenKey)
+            guard let data = result as? Data, let token = String(data: data, encoding: .utf8) else {
+                NSLog("YUMIQA could not decode the Keychain auth token (status: \(status)).")
+                return nil
+            }
+            return token
+        }
+        if status != errSecItemNotFound {
+            NSLog("YUMIQA could not read the Keychain auth token (status: \(status)).")
+        }
+
+        let legacyToken = defaults.string(forKey: authTokenKey) ?? defaults.string(forKey: lastAuthTokenKey)
+        defaults.removeObject(forKey: authTokenKey)
+        defaults.removeObject(forKey: lastAuthTokenKey)
+        guard let token = legacyToken?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
+            return nil
+        }
+        saveAuthToken(token)
+        return token
+    }
+
+    @discardableResult
+    private static func saveAuthToken(_ token: String) -> Bool {
+        let query = authTokenQuery()
+        let attributes = [kSecValueData as String: Data(token.utf8)]
+        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if updateStatus == errSecSuccess {
+            return true
+        }
+        guard updateStatus == errSecItemNotFound else {
+            NSLog("YUMIQA could not update the Keychain auth token (status: \(updateStatus)).")
+            return false
+        }
+
+        var addQuery = query
+        addQuery[kSecValueData as String] = Data(token.utf8)
+        addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+        guard addStatus == errSecSuccess else {
+            NSLog("YUMIQA could not save the Keychain auth token (status: \(addStatus)).")
+            return false
+        }
+        return true
+    }
+
+    @discardableResult
+    private static func clearAuthToken() -> Bool {
+        let status = SecItemDelete(authTokenQuery() as CFDictionary)
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: authTokenKey)
+        defaults.removeObject(forKey: lastAuthTokenKey)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            NSLog("YUMIQA could not delete the Keychain auth token (status: \(status)).")
+            return false
+        }
+        return true
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -49,7 +127,7 @@ struct WebViewContainer: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = UIColor(red: 0.98, green: 0.97, blue: 0.95, alpha: 1.0)
 
-        let savedToken = UserDefaults.standard.string(forKey: Self.authTokenKey) ?? ""
+        let savedToken = Self.loadAuthToken() ?? ""
         var initialURL = URL(string: Self.appURL)
         let cleanToken = savedToken.trimmingCharacters(in: .whitespacesAndNewlines)
         if !cleanToken.isEmpty, var components = URLComponents(string: Self.appURL) {
@@ -84,11 +162,10 @@ struct WebViewContainer: UIViewRepresentable {
             if action == "save", let token = body["token"] as? String {
                 let clean = token.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !clean.isEmpty {
-                    UserDefaults.standard.set(clean, forKey: WebViewContainer.authTokenKey)
-                    UserDefaults.standard.set(clean, forKey: WebViewContainer.lastAuthTokenKey)
+                    WebViewContainer.saveAuthToken(clean)
                 }
             } else if action == "clear" {
-                UserDefaults.standard.removeObject(forKey: WebViewContainer.authTokenKey)
+                WebViewContainer.clearAuthToken()
             }
         }
 
@@ -98,8 +175,7 @@ struct WebViewContainer: UIViewRepresentable {
                   let token = components.queryItems?.first(where: { $0.name == "auth" })?.value else { return }
             let clean = token.trimmingCharacters(in: .whitespacesAndNewlines)
             if !clean.isEmpty {
-                UserDefaults.standard.set(clean, forKey: WebViewContainer.authTokenKey)
-                UserDefaults.standard.set(clean, forKey: WebViewContainer.lastAuthTokenKey)
+                WebViewContainer.saveAuthToken(clean)
             }
         }
 
@@ -120,7 +196,7 @@ struct WebViewContainer: UIViewRepresentable {
             saveAuthFromURL(webView.url)
 
             // ネイティブ保存済みの最終トークンを localStorage へ同期（ワンタップ復帰維持）
-            if let lastTok = UserDefaults.standard.string(forKey: WebViewContainer.lastAuthTokenKey),
+            if let lastTok = WebViewContainer.loadAuthToken(),
                !lastTok.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let safeTok = lastTok.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "'", with: "\\'")
                 let syncJS = "try{if(!localStorage.getItem('yumiqa_last_tok')){localStorage.setItem('yumiqa_last_tok','\(safeTok)');}}catch(e){}"

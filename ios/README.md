@@ -4,8 +4,12 @@ Android APK (`MainActivity.java`) と同じ仕様の iOS (`WKWebView` / SwiftUI)
 
 ## 主な機能
 - `WKWebView` による YUMIQA アプリ表示（動画・写真のカメラ撮影・フォトライブラリ選択対応）
-- `UserDefaults` + `iOSAuth` ブリッジによる自動ログイン・ワンタップログイン維持
+- Keychain + `iOSAuth` ブリッジによる自動ログイン・ワンタップログイン維持（旧 `UserDefaults` のトークンは初回起動時に移行して削除）
 - Streamlit Cloud 下部バッジの非表示化
+
+## Web アプリの認証設定
+
+ログイントークンの署名には、Web アプリ側で `AUTH_SECRET` を Streamlit secrets または環境変数に設定してください。再起動後も同じランダムな値を使い、`GEMINI_API_KEY` を代用しないでください。未設定時はログイントークンを発行しません。
 
 ## 配布方法と制約
 - Android/iOSのビルド手順・配布制約は [`docs/mobile-distribution.md`](../docs/mobile-distribution.md) を参照してください。

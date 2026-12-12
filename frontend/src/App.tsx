@@ -1,0 +1,711 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import {
+  ArrowUp,
+  ChevronDown,
+  Copy,
+  HelpCircle,
+  LogOut,
+  MoreHorizontal,
+  PanelLeft,
+  Paperclip,
+  Pin,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings,
+  Trash2,
+  Volume2,
+} from 'lucide-react';
+import {
+  deleteSession,
+  fetchHealth,
+  fetchSessionMessages,
+  fetchSessions,
+  renameSession,
+  streamAnalyzeMedia,
+  streamChat,
+  togglePin,
+  verifyToken,
+} from './api';
+import { AuthView } from './components/AuthView';
+import { SettingsView } from './components/SettingsView';
+import { VizPanel } from './components/VizPanel';
+import { AuthUser, CharacterInfo, ChatMessage, SessionSummary, UserSettings } from './types';
+
+const TOKEN_KEY = 'yumiqa_spa_token';
+const SAVED_TOKEN_KEY = 'yumiqa_spa_saved_token';
+const SAVED_USER_KEY = 'yumiqa_spa_saved_user';
+
+const QUICK_CHIPS = [
+  { label: '💡 早気の改善', prompt: '早気（会が保てずすぐに離れてしまう）の根本的な原因と、道場で試せる改善ドリルを教えてください。' },
+  { label: '🏹 手の内・角見', prompt: '手の内（左手）の卵を包む柔らかさと、角見の的への正しい押し込み方について教えてください。' },
+  { label: '📐 三重十文字', prompt: '三重十文字（足底・腰・肩）と五重十文字のアライメントの整え方とチェックポイントを解説してください。' },
+  { label: '🧘 伸び合いと呼吸', prompt: '会における息合い（丹田への沈め方）と、左右均等に伸び合って自然に離れるコツを教えてください。' },
+  { label: '✨ 射形動画の確認', prompt: '自分の射形動画や写真から、離れや引き分けの癖を診断してもらいたいのですが、どこに注目すれば良いですか？' },
+];
+
+export function App() {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [booting, setBooting] = useState(true);
+  const [view, setView] = useState<'chat' | 'settings'>('chat');
+  const [themeChoice, setThemeChoice] = useState<string>('自動');
+  const [characters, setCharacters] = useState<CharacterInfo[]>([]);
+  const [selectedChar, setSelectedChar] = useState('師範（無幻先生）');
+
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [pins, setPins] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [currentSessionId, setCurrentSessionId] = useState(() => `session_${Math.floor(Date.now() / 1000)}`);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [liveKaiFrames, setLiveKaiFrames] = useState<{
+    sessionId: string;
+    assistantIndex: number;
+    frames: {
+      index: number;
+      startTSec?: number;
+      endTSec?: number;
+      releaseTSec?: number;
+      base64: string;
+      tSec?: number;
+    }[];
+  } | null>(null);
+
+  const [inputText, setInputText] = useState('');
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [attachmentNotice, setAttachmentNotice] = useState('');
+  const [isStreaming, setIsStreaming] = useState(false);
+
+  const [topCharOpen, setTopCharOpen] = useState(false);
+  const [bottomCharOpen, setBottomCharOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [sessionMenuId, setSessionMenuId] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // テーマ適用
+  useEffect(() => {
+    const apply = () => {
+      let resolved: 'light' | 'dark' = 'light';
+      if (themeChoice === 'ダーク') resolved = 'dark';
+      else if (themeChoice === 'ライト') resolved = 'light';
+      else resolved = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', resolved);
+    };
+    apply();
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, [themeChoice]);
+
+  // 初期ブート（キャラクター取得＋既存トークン復元）
+  useEffect(() => {
+    fetchHealth()
+      .then((res) => {
+        if (res.characters?.length) {
+          setCharacters(res.characters);
+          setSelectedChar(res.characters[0].name);
+        }
+      })
+      .catch(() => {});
+
+    const tok = localStorage.getItem(TOKEN_KEY);
+    if (!tok) {
+      setBooting(false);
+      return;
+    }
+    verifyToken(tok)
+      .then((u) => {
+        const authUser: AuthUser = { ...u, token: tok };
+        setUser(authUser);
+        setThemeChoice(u.settings?.ui_theme || '自動');
+      })
+      .catch(() => {
+        localStorage.removeItem(TOKEN_KEY);
+      })
+      .finally(() => setBooting(false));
+  }, []);
+
+  // ログイン後にセッション一覧を取得
+  useEffect(() => {
+    if (!user) return;
+    fetchSessions(user.token)
+      .then((res) => {
+        setSessions(res.sessions || []);
+        setPins(res.pins || []);
+      })
+      .catch(() => {});
+  }, [user]);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, isStreaming]);
+
+  const handleAuthSuccess = (u: AuthUser) => {
+    localStorage.setItem(TOKEN_KEY, u.token);
+    if (!u.is_guest) {
+      localStorage.setItem(SAVED_TOKEN_KEY, u.token);
+      localStorage.setItem(SAVED_USER_KEY, u.display_name || u.username);
+    }
+    setThemeChoice(u.settings?.ui_theme || '自動');
+    setUser(u);
+    setView('chat');
+    setMessages([]);
+    setCurrentSessionId(`session_${Math.floor(Date.now() / 1000)}`);
+  };
+
+  const handleOneTap = async () => {
+    const savedTok = localStorage.getItem(SAVED_TOKEN_KEY);
+    if (!savedTok) return;
+    try {
+      const u = await verifyToken(savedTok);
+      handleAuthSuccess({ ...u, token: savedTok });
+    } catch {
+      localStorage.removeItem(SAVED_TOKEN_KEY);
+    }
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem(TOKEN_KEY);
+    setUser(null);
+    setMessages([]);
+    setSessions([]);
+    setAccountOpen(false);
+    setView('chat');
+  };
+
+  const openSession = async (sid: string) => {
+    if (!user) return;
+    setCurrentSessionId(sid);
+    setView('chat');
+    const msgs = await fetchSessionMessages(user.token, sid);
+    setMessages(msgs);
+  };
+
+  const startNewChat = () => {
+    setCurrentSessionId(`session_${Math.floor(Date.now() / 1000)}`);
+    setMessages([]);
+    setView('chat');
+  };
+
+  const sendMessage = async (overrideText?: string, isRegen = false) => {
+    if (!user || isStreaming) return;
+    const text = (overrideText ?? inputText).trim();
+    if (!text && pendingFiles.length === 0) return;
+
+    const filesToSend = pendingFiles;
+    if (!overrideText) setInputText('');
+    setPendingFiles([]);
+    setAttachmentNotice('');
+    setIsStreaming(true);
+
+    if (filesToSend.length) {
+      const userMsg: ChatMessage = {
+        role: 'user',
+        content: text || '射形動画・写真を分析してください。',
+        file_name: filesToSend.map((file) => file.name).join(' / '),
+        file_size: filesToSend.map((file) => `${(file.size / (1024 * 1024)).toFixed(1)} MB`).join(' / '),
+      };
+      setLiveKaiFrames(null);
+      const assistantIndex = messages.length + 1;
+      setMessages((prev) => [...prev, userMsg, { role: 'assistant', char: selectedChar, content: '' }]);
+      try {
+        await streamAnalyzeMedia(
+          user.token,
+          currentSessionId,
+          selectedChar,
+          text,
+          filesToSend,
+          (tok) => {
+            setMessages((prev) => {
+              const copy = [...prev];
+              const last = copy[copy.length - 1];
+              if (last && last.role === 'assistant') {
+                copy[copy.length - 1] = { ...last, content: last.content + tok };
+              }
+              return copy;
+            });
+          },
+          (viz) => {
+            if (viz.kai_frames?.length) {
+              setLiveKaiFrames({
+                sessionId: currentSessionId,
+                assistantIndex,
+                frames: viz.kai_frames.map((frame) => ({
+                  index: frame.index,
+                  startTSec: frame.start_t_sec,
+                  endTSec: frame.end_t_sec,
+                  releaseTSec: frame.release_t_sec,
+                  base64: frame.base64,
+                  tSec: frame.representative_t_sec,
+                })),
+              });
+            } else if (viz.kai_frame_b64) {
+              setLiveKaiFrames({
+                sessionId: currentSessionId,
+                assistantIndex,
+                frames: [{ index: 1, base64: viz.kai_frame_b64, tSec: viz.kai_frame_t_sec }],
+              });
+            }
+            setMessages((prev) => {
+              const copy = [...prev];
+              const last = copy[copy.length - 1];
+              if (last && last.role === 'assistant') {
+                copy[copy.length - 1] = { ...last, muscle_data: viz.muscle_data, posture_data: viz.posture_data };
+              }
+              return copy;
+            });
+          },
+          (done) => {
+            if (done.session) {
+              setSessions((prev) => [done.session!, ...prev.filter((s) => s.id !== done.session!.id)]);
+            }
+          },
+        );
+      } catch (err: any) {
+        setMessages((prev) => {
+          const copy = [...prev];
+          copy[copy.length - 1] = { role: 'assistant', char: selectedChar, content: `⚠️ ${err.message}` };
+          return copy;
+        });
+      } finally {
+        setIsStreaming(false);
+      }
+      return;
+    }
+
+    if (!isRegen) {
+      setMessages((prev) => [...prev, { role: 'user', content: text }, { role: 'assistant', char: selectedChar, content: '' }]);
+    } else {
+      setMessages((prev) => [...prev.slice(0, -1), { role: 'assistant', char: selectedChar, content: '' }]);
+    }
+
+    try {
+      await streamChat(
+        user.token,
+        currentSessionId,
+        text,
+        selectedChar,
+        isRegen,
+        (tok) => {
+          setMessages((prev) => {
+            const copy = [...prev];
+            const last = copy[copy.length - 1];
+            if (last && last.role === 'assistant') {
+              copy[copy.length - 1] = { ...last, content: last.content + tok };
+            }
+            return copy;
+          });
+        },
+        (done) => {
+          if (done.session) {
+            setSessions((prev) => [done.session!, ...prev.filter((s) => s.id !== done.session!.id)]);
+          }
+        },
+      );
+    } catch (err: any) {
+      setMessages((prev) => {
+        const copy = [...prev];
+        copy[copy.length - 1] = { role: 'assistant', char: selectedChar, content: `⚠️ ${err.message}` };
+        return copy;
+      });
+    } finally {
+      setIsStreaming(false);
+    }
+  };
+
+  const filteredSessions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return q ? sessions.filter((s) => s.title.toLowerCase().includes(q)) : sessions;
+  }, [sessions, searchQuery]);
+
+  const charMeta = characters.find((c) => c.name === selectedChar) || characters[0];
+  const shortChar = selectedChar.split('（')[0];
+
+  if (booting) {
+    return <div style={{ height: '100dvh', background: 'var(--canvas)' }} />;
+  }
+
+  if (!user) {
+    return (
+      <AuthView
+        theme={themeChoice}
+        onThemeChange={setThemeChoice}
+        onSuccess={handleAuthSuccess}
+        savedUser={localStorage.getItem(SAVED_USER_KEY)}
+        onOneTap={localStorage.getItem(SAVED_TOKEN_KEY) ? handleOneTap : undefined}
+      />
+    );
+  }
+
+  if (view === 'settings') {
+    return (
+      <SettingsView
+        user={user}
+        onBack={() => setView('chat')}
+        onLogout={handleLogout}
+        onSettingsUpdated={(s: UserSettings) => {
+          setThemeChoice(s.ui_theme || '自動');
+          setUser({ ...user, settings: s });
+        }}
+        onAllSessionsCleared={() => {
+          setSessions([]);
+          startNewChat();
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className={`sidebar ${sidebarOpen ? '' : 'collapsed'}`}>
+        <div className="sb-header">
+          <div className="sb-brand">YUMIQA chat</div>
+          <button type="button" className="icon-btn" onClick={() => setSidebarOpen(false)} title="メニューを閉じる">
+            <PanelLeft size={16} />
+          </button>
+        </div>
+
+        <button type="button" className="sb-new-btn" onClick={startNewChat}>
+          <Plus size={16} />
+          <span>新しい相談</span>
+        </button>
+
+        <div className="sb-search">
+          <Search size={14} color="var(--ink-muted)" />
+          <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="過去の相談を検索..." />
+        </div>
+
+        <div className="sb-scroll">
+          {pins.length > 0 && (
+            <>
+              <div className="sb-group-label">ピン留め</div>
+              {sessions
+                .filter((s) => pins.includes(s.id))
+                .map((s) => (
+                  <div key={`pin-${s.id}`} className={`sb-item ${s.id === currentSessionId ? 'active' : ''}`}>
+                    <span className="sb-item-title" onClick={() => openSession(s.id)}>📌 {s.title}</span>
+                  </div>
+                ))}
+            </>
+          )}
+
+          <div className="sb-group-label">最近のチャット</div>
+          {filteredSessions.map((s) => (
+            <div key={s.id} className={`sb-item ${s.id === currentSessionId ? 'active' : ''}`}>
+              <span className="sb-item-title" onClick={() => openSession(s.id)}>{s.title}</span>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ width: 26, height: 26 }}
+                onClick={() => setSessionMenuId(sessionMenuId === s.id ? null : s.id)}
+              >
+                <MoreHorizontal size={14} />
+              </button>
+              {sessionMenuId === s.id && (
+                <div className="popover-menu" style={{ right: 0, top: 34, minWidth: 160 }}>
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={async () => {
+                      const nextPins = await togglePin(user.token, s.id, s.title);
+                      setPins(nextPins);
+                      setSessionMenuId(null);
+                    }}
+                  >
+                    <Pin size={14} /> {pins.includes(s.id) ? 'ピン留めを外す' : 'ピン留めする'}
+                  </button>
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={async () => {
+                      const nextTitle = prompt('新しいタイトル', s.title);
+                      if (nextTitle && nextTitle.trim()) {
+                        await renameSession(user.token, s.id, nextTitle.trim());
+                        setSessions((prev) => prev.map((x) => (x.id === s.id ? { ...x, title: nextTitle.trim() } : x)));
+                      }
+                      setSessionMenuId(null);
+                    }}
+                  >
+                    タイトル変更
+                  </button>
+                  <button
+                    type="button"
+                    className="menu-item danger"
+                    onClick={async () => {
+                      await deleteSession(user.token, s.id);
+                      setSessions((prev) => prev.filter((x) => x.id !== s.id));
+                      if (s.id === currentSessionId) startNewChat();
+                      setSessionMenuId(null);
+                    }}
+                  >
+                    <Trash2 size={14} /> 削除
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className="sb-footer">
+          {accountOpen && (
+            <div className="popover-menu" style={{ bottom: 54, left: 0, width: '100%' }}>
+              <button type="button" className="menu-item" onClick={() => { setView('settings'); setAccountOpen(false); }}>
+                <Settings size={15} /> 設定
+              </button>
+              <button type="button" className="menu-item danger" onClick={handleLogout}>
+                <LogOut size={15} /> ログアウト
+              </button>
+            </div>
+          )}
+          <button type="button" className="sb-account-btn" onClick={() => setAccountOpen(!accountOpen)}>
+            <div className="sb-avatar">{(user.display_name || 'U').slice(0, 1).toUpperCase()}</div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 500 }}>{user.display_name}</div>
+              <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{user.is_guest ? 'ゲスト' : 'ログイン中'}</div>
+            </div>
+          </button>
+        </div>
+      </aside>
+
+      <div className="main-area">
+        <header className="topbar">
+          <div className="topbar-left">
+            {!sidebarOpen && (
+              <button type="button" className="icon-btn" onClick={() => setSidebarOpen(true)} title="メニューを開く">
+                <PanelLeft size={16} />
+              </button>
+            )}
+            <div className="model-pill">
+              <button type="button" className="model-pill-btn" onClick={() => setTopCharOpen(!topCharOpen)}>
+                <span>YUMIQA · {shortChar}</span>
+                <ChevronDown size={14} color="var(--ink-muted)" />
+              </button>
+              {topCharOpen && (
+                <div className="popover-menu" style={{ top: 40, left: 0, width: 290 }}>
+                  {characters.map((c) => (
+                    <button
+                      key={c.name}
+                      type="button"
+                      className="menu-item"
+                      style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}
+                      onClick={() => {
+                        setSelectedChar(c.name);
+                        setTopCharOpen(false);
+                      }}
+                    >
+                      <span style={{ fontWeight: c.name === selectedChar ? 600 : 500 }}>
+                        {c.name === selectedChar ? '✓ ' : ''}{c.icon} {c.name}
+                      </span>
+                      <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>{c.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div style={{ position: 'relative' }}>
+            <button type="button" className="icon-btn" onClick={() => setHelpOpen(!helpOpen)} title="ヘルプ">
+              <HelpCircle size={17} />
+            </button>
+            {helpOpen && (
+              <div className="popover-menu" style={{ top: 38, right: 0, minWidth: 190 }}>
+                <button type="button" className="menu-item" onClick={() => { setView('settings'); setHelpOpen(false); }}>設定を開く</button>
+                <a className="menu-item" href="/static/YUMIQA.apk" download="YUMIQA.apk" style={{ textDecoration: 'none' }}>Androidアプリ(APK)</a>
+              </div>
+            )}
+          </div>
+        </header>
+
+        <div className="chat-scroll" ref={scrollRef}>
+          {messages.length === 0 ? (
+            <div className="welcome-center">
+              <h1 className="welcome-title">本日の稽古で気になる点はありますか？</h1>
+              <p className="welcome-sub">射法八節の疑問も、動画の射形分析も。気軽に話しかけてください。</p>
+              <div className="chip-row">
+                {QUICK_CHIPS.map((c) => (
+                  <button key={c.label} type="button" className="chip-btn" onClick={() => sendMessage(c.prompt)}>
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="messages-wrap">
+              {messages.map((m, idx) =>
+                m.role === 'user' ? (
+                  <div key={idx} className="msg-user">
+                    {m.file_name && (
+                      <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginBottom: 6 }}>
+                        🎬 {m.file_name} ({m.file_size}) — 🛡️ 解析後に完全抹消
+                      </div>
+                    )}
+                    {m.content}
+                  </div>
+                ) : (
+                  <div key={idx} className="msg-assistant">
+                    <img
+                      className="msg-avatar"
+                      src={`/assets/${characters.find((c) => c.name === m.char)?.avatar_file || charMeta?.avatar_file || 'avatar_master.jpg'}`}
+                      alt=""
+                    />
+                    <div className="msg-body">
+                      <VizPanel
+                        token={user.token}
+                        muscleData={m.muscle_data}
+                        postureData={m.posture_data}
+                        kaiFrames={
+                          liveKaiFrames?.sessionId === currentSessionId
+                            && liveKaiFrames.assistantIndex === idx
+                            ? liveKaiFrames.frames
+                            : undefined
+                        }
+                        isLatest={idx === messages.length - 1}
+                      />
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content || (isStreaming ? '考えています…' : '')}</ReactMarkdown>
+                      {!isStreaming && m.content && (
+                        <div className="msg-actions">
+                          <button type="button" className="icon-btn" title="コピー" onClick={() => navigator.clipboard.writeText(m.content)}>
+                            <Copy size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            title="読み上げ"
+                            onClick={() => {
+                              window.speechSynthesis.cancel();
+                              const utt = new SpeechSynthesisUtterance(m.content);
+                              utt.lang = 'ja-JP';
+                              window.speechSynthesis.speak(utt);
+                            }}
+                          >
+                            <Volume2 size={14} />
+                          </button>
+                          {idx === messages.length - 1 && (
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="再生成"
+                              onClick={() => {
+                                const lastUser = [...messages].reverse().find((x) => x.role === 'user');
+                                if (lastUser) sendMessage(lastUser.content, true);
+                              }}
+                            >
+                              <RefreshCw size={14} />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ),
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="composer-dock">
+          <div className="composer-inner">
+            <div className="composer-card">
+              {pendingFiles.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                  {pendingFiles.map((file, index) => (
+                    <div key={`${file.name}-${index}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '4px 10px', borderRadius: 8, background: 'var(--surface-1)', fontSize: 12 }}>
+                      <span>📎 {file.name}</span>
+                      <button type="button" className="icon-btn" style={{ width: 20, height: 20 }} onClick={() => setPendingFiles((prev) => prev.filter((_, fileIndex) => fileIndex !== index))}>✕</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {attachmentNotice && (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>{attachmentNotice}</div>
+              )}
+              <textarea
+                className="composer-textarea"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    sendMessage();
+                  }
+                }}
+                placeholder="射形・矢所・呼吸について相談する（動画・写真も添付できます）..."
+              />
+              <div className="composer-toolbar">
+                <div className="composer-left">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".mp4,.mov,.avi,.webm,.jpg,.jpeg,.png"
+                    style={{ display: 'none' }}
+                    multiple
+                    onChange={(e) => {
+                      const selected = Array.from(e.target.files || []);
+                      if (selected.length > 2) setAttachmentNotice('一度に添付できるファイルは2件までです。先頭の2件を選択しました。');
+                      else setAttachmentNotice('');
+                      if (selected.length) setPendingFiles(selected.slice(0, 2));
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="attach-btn"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={user.is_guest}
+                    title={user.is_guest ? 'ファイル添付はログイン後に利用できます' : '動画・写真を最大2件添付できます'}
+                  >
+                    <Paperclip size={14} />
+                    <span>添付</span>
+                  </button>
+                </div>
+
+                <div className="composer-right">
+                  <button type="button" className="persona-btn" onClick={() => setBottomCharOpen(!bottomCharOpen)}>
+                    <span>{charMeta?.icon} {shortChar}</span>
+                    <ChevronDown size={13} />
+                  </button>
+                  {bottomCharOpen && (
+                    <div className="popover-menu" style={{ bottom: 42, right: 44, width: 260 }}>
+                      {characters.map((c) => (
+                        <button
+                          key={c.name}
+                          type="button"
+                          className="menu-item"
+                          onClick={() => {
+                            setSelectedChar(c.name);
+                            setBottomCharOpen(false);
+                          }}
+                        >
+                          <span>{c.icon} {c.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="send-btn"
+                    disabled={isStreaming || (!inputText.trim() && pendingFiles.length === 0)}
+                    onClick={() => sendMessage()}
+                    aria-label="送信"
+                  >
+                    <ArrowUp size={18} />
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div className="composer-hint">YUMIQAの助言は稽古の参考情報です。道場の先生・師範のご指導もあわせてご確認ください。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+export default App;

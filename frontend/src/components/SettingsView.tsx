@@ -1,0 +1,334 @@
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, Search, Shield, Sliders, Sun, Sparkles, Database, MessageSquare, User, LogOut } from 'lucide-react';
+import { changePassword, deleteAllSessions, fetchSettings, sendFeedback, updateCustomInstructions, updateMemory, updateSettings } from '../api';
+import { AuthUser, UserSettings } from '../types';
+
+interface SettingsViewProps {
+  user: AuthUser;
+  onBack: () => void;
+  onLogout: () => void;
+  onSettingsUpdated: (s: UserSettings) => void;
+  onAllSessionsCleared: () => void;
+}
+
+const RANKS = ['無指定', '五級', '四級', '三級', '二級', '一級', '初段', '弐段', '参段', '四段', '五段', '六段', '七段', '八段'];
+const TITLES = ['無指定', '錬士', '教士', '範士'];
+const FONT_SIZES = ['標準 (16px)', '大きめ (18px)', '特大 (22px)'];
+const THEMES = ['自動', 'ライト', 'ダーク'];
+
+export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogout, onSettingsUpdated, onAllSessionsCleared }) => {
+  const [section, setSection] = useState('account');
+  const [query, setQuery] = useState('');
+  const [settings, setSettings] = useState<UserSettings>(user.settings);
+  const [memory, setMemory] = useState<string[]>([]);
+  const [newMemory, setNewMemory] = useState('');
+  const [ciProfile, setCiProfile] = useState('');
+  const [ciResp, setCiResp] = useState('');
+  const [supabaseOn, setSupabaseOn] = useState(false);
+  const [pw1, setPw1] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [fbCat, setFbCat] = useState('機能のご要望');
+  const [fbMsg, setFbMsg] = useState('');
+  const [fbContact, setFbContact] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    fetchSettings(user.token).then((res) => {
+      if (res.settings) setSettings(res.settings);
+      setMemory(res.memory || []);
+      setCiProfile(res.custom_instructions?.profile || '');
+      setCiResp(res.custom_instructions?.response_pref || '');
+      setSupabaseOn(!!res.supabase_enabled);
+    });
+  }, [user.token]);
+
+  const patchSetting = async (updates: Partial<UserSettings>) => {
+    const next = { ...settings, ...updates };
+    setSettings(next);
+    onSettingsUpdated(next);
+    await updateSettings(user.token, updates);
+  };
+
+  const navItems = [
+    { key: 'account', label: 'アカウント', group: 'アカウント', icon: <User size={16} /> },
+    { key: 'security', label: 'セキュリティと引き継ぎ', group: 'アカウント', icon: <Shield size={16} /> },
+    { key: 'general', label: '一般', group: 'アプリ', icon: <Sliders size={16} /> },
+    { key: 'appearance', label: '外観・文字サイズ', group: 'アプリ', icon: <Sun size={16} /> },
+    { key: 'personalize', label: 'パーソナライズ', group: 'アプリ', icon: <Sparkles size={16} /> },
+    { key: 'data', label: 'データコントロール', group: 'データ', icon: <Database size={16} /> },
+    { key: 'feedback', label: 'フィードバック・ご要望', group: 'サポート', icon: <MessageSquare size={16} /> },
+  ].filter((it) => !query.trim() || it.label.toLowerCase().includes(query.toLowerCase()));
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="sb-header">
+          <div className="sb-brand">YUMIQA chat</div>
+        </div>
+        <button type="button" className="menu-item" style={{ marginBottom: 8, fontWeight: 500 }} onClick={onBack}>
+          <ArrowLeft size={16} /> チャットに戻る
+        </button>
+        <div className="sb-search" style={{ background: 'var(--surface-2)', borderColor: 'var(--border-subtle)' }}>
+          <Search size={14} color="var(--ink-muted)" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="設定を検索" />
+        </div>
+        <div className="sb-scroll">
+          {navItems.map((it) => (
+            <button
+              key={it.key}
+              type="button"
+              className={`menu-item ${section === it.key ? 'active' : ''}`}
+              style={{ background: section === it.key ? 'var(--primary-container)' : undefined, fontWeight: section === it.key ? 500 : 400 }}
+              onClick={() => {
+                setSection(it.key);
+                setNotice('');
+              }}
+            >
+              {it.icon}
+              <span>{it.label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="sb-footer">
+          <button type="button" className="menu-item danger" onClick={onLogout}>
+            <LogOut size={16} /> ログアウト
+          </button>
+        </div>
+      </aside>
+
+      <main className="settings-main">
+        <div className="settings-container">
+          {notice && (
+            <div style={{ padding: '10px 14px', borderRadius: 10, background: 'var(--primary-container)', fontSize: 13, marginBottom: 16 }}>
+              {notice}
+            </div>
+          )}
+
+          {section === 'account' && (
+            <>
+              <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 4px' }}>アカウント</h1>
+              <p style={{ fontSize: 13, color: 'var(--ink-secondary)', margin: '0 0 22px' }}>あなたに合った使い心地に。</p>
+              <div className="set-row">
+                <div><div style={{ fontWeight: 500 }}>表示名</div><div style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>チャットに表示される名前</div></div>
+                <div>{user.display_name}</div>
+              </div>
+              <div className="set-row">
+                <div><div style={{ fontWeight: 500 }}>ユーザー名（ID）</div></div>
+                <div>{user.username}</div>
+              </div>
+              <div className="set-row">
+                <div><div style={{ fontWeight: 500 }}>保存方式</div></div>
+                <div>{user.is_guest ? 'ゲスト（一時利用）' : supabaseOn ? 'クラウド自動保存' : 'ローカル保存'}</div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 28 }}>
+                <button type="button" className="menu-item danger" style={{ width: 'auto' }} onClick={onLogout}>ログアウト</button>
+                <button type="button" className="btn-outline" onClick={onBack}>チャットに戻る</button>
+              </div>
+            </>
+          )}
+
+          {section === 'security' && (
+            <>
+              <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 4px' }}>セキュリティと引き継ぎ</h1>
+              <p style={{ fontSize: 13, color: 'var(--ink-secondary)', margin: '0 0 22px' }}>パスワードの変更を行えます。</p>
+              {user.is_guest ? (
+                <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)' }}>ゲスト利用中はパスワード設定を行えません。</p>
+              ) : (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (pw1 !== pw2) return setNotice('確認用のパスワードが一致しません。');
+                    try {
+                      const msg = await changePassword(user.token, pw1);
+                      setNotice(msg);
+                      setPw1('');
+                      setPw2('');
+                    } catch (err: any) {
+                      setNotice(err.message);
+                    }
+                  }}
+                >
+                  <label className="field-label">新しいパスワード（6文字以上）</label>
+                  <input className="field-input" type="password" value={pw1} onChange={(e) => setPw1(e.target.value)} />
+                  <label className="field-label">確認用にもう一度入力</label>
+                  <input className="field-input" type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+                  <button type="submit" className="btn-primary" style={{ width: 180 }}>パスワードを更新</button>
+                </form>
+              )}
+            </>
+          )}
+
+          {section === 'general' && (
+            <>
+              <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 4px' }}>一般</h1>
+              <p style={{ fontSize: 13, color: 'var(--ink-secondary)', margin: '0 0 22px' }}>AI の動作・記憶・回答の長さを調整します。</p>
+              <div className="set-row">
+                <div><div style={{ fontWeight: 500 }}>メモリーを使う</div><div style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>射手カルテをAIの回答に反映します</div></div>
+                <input type="checkbox" checked={settings.memory_enabled} onChange={(e) => patchSetting({ memory_enabled: e.target.checked })} />
+              </div>
+              <div className="set-row">
+                <div><div style={{ fontWeight: 500 }}>会話から自動で覚える</div></div>
+                <input type="checkbox" checked={settings.auto_learn} onChange={(e) => patchSetting({ auto_learn: e.target.checked })} />
+              </div>
+              <div className="set-row">
+                <div><div style={{ fontWeight: 500 }}>過去の会話を参照する</div></div>
+                <input type="checkbox" checked={settings.ref_history} onChange={(e) => patchSetting({ ref_history: e.target.checked })} />
+              </div>
+              <div className="set-row">
+                <div><div style={{ fontWeight: 500 }}>回答の長さ</div></div>
+                <select className="field-input" style={{ width: 140, marginBottom: 0, height: 36 }} value={settings.answer_style} onChange={(e) => patchSetting({ answer_style: e.target.value })}>
+                  {['簡潔', '標準', '詳しく'].map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+            </>
+          )}
+
+          {section === 'appearance' && (
+            <>
+              <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 4px' }}>外観・文字サイズ</h1>
+              <p style={{ fontSize: 13, color: 'var(--ink-secondary)', margin: '0 0 22px' }}>画面の配色テーマと文字の大きさを変更できます。</p>
+              <div className="set-row">
+                <div><div style={{ fontWeight: 500 }}>外観</div></div>
+                <select className="field-input" style={{ width: 150, marginBottom: 0, height: 36 }} value={settings.ui_theme} onChange={(e) => patchSetting({ ui_theme: e.target.value })}>
+                  {THEMES.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </div>
+              <div className="set-row">
+                <div><div style={{ fontWeight: 500 }}>文字の大きさ</div></div>
+                <select className="field-input" style={{ width: 170, marginBottom: 0, height: 36 }} value={settings.font_size} onChange={(e) => patchSetting({ font_size: e.target.value })}>
+                  {FONT_SIZES.map((f) => <option key={f} value={f}>{f}</option>)}
+                </select>
+              </div>
+            </>
+          )}
+
+          {section === 'personalize' && (
+            <>
+              <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 4px' }}>パーソナライズ</h1>
+              <p style={{ fontSize: 13, color: 'var(--ink-secondary)', margin: '0 0 22px' }}>射手カルテとカスタム指示を設定します。</p>
+              <div className="set-row">
+                <div><div style={{ fontWeight: 500 }}>あなたの段位</div></div>
+                <select className="field-input" style={{ width: 140, marginBottom: 0, height: 36 }} value={settings.rank} onChange={(e) => patchSetting({ rank: e.target.value })}>
+                  {RANKS.map((r) => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </div>
+              <div className="set-row">
+                <div><div style={{ fontWeight: 500 }}>あなたの称号</div></div>
+                <select className="field-input" style={{ width: 140, marginBottom: 0, height: 36 }} value={settings.title} onChange={(e) => patchSetting({ title: e.target.value })}>
+                  {TITLES.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </div>
+
+              <h3 style={{ fontSize: 14, marginTop: 24 }}>AIが覚えた情報（メモリー）</h3>
+              <div style={{ display: 'grid', gap: 6, marginBottom: 10 }}>
+                {memory.map((m, idx) => (
+                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', borderRadius: 8, background: 'var(--surface-1)', fontSize: 13 }}>
+                    <span>📌 {m}</span>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={async () => {
+                        const next = memory.filter((_, i) => i !== idx);
+                        setMemory(next);
+                        await updateMemory(user.token, next);
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
+                <input className="field-input" style={{ marginBottom: 0 }} value={newMemory} onChange={(e) => setNewMemory(e.target.value)} placeholder="例：弓力14kg、直心II" />
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={async () => {
+                    if (!newMemory.trim()) return;
+                    const next = [...memory, newMemory.trim()];
+                    setMemory(next);
+                    setNewMemory('');
+                    await updateMemory(user.token, next);
+                  }}
+                >
+                  追加
+                </button>
+              </div>
+
+              <h3 style={{ fontSize: 14 }}>カスタム指示</h3>
+              <label className="field-label">あなた自身について</label>
+              <textarea className="field-input" style={{ height: 76, padding: 10 }} value={ciProfile} onChange={(e) => setCiProfile(e.target.value)} />
+              <label className="field-label">AIの応答スタイル</label>
+              <textarea className="field-input" style={{ height: 76, padding: 10 }} value={ciResp} onChange={(e) => setCiResp(e.target.value)} />
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ width: 160 }}
+                onClick={async () => {
+                  await updateCustomInstructions(user.token, ciProfile, ciResp);
+                  setNotice('カスタム指示を保存しました。');
+                }}
+              >
+                指示を保存
+              </button>
+            </>
+          )}
+
+          {section === 'data' && (
+            <>
+              <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 4px' }}>データコントロール</h1>
+              <p style={{ fontSize: 13, color: 'var(--ink-secondary)', margin: '0 0 22px' }}>会話履歴の一括削除やメディア保護について。</p>
+              <div style={{ padding: 14, borderRadius: 10, border: '1px dashed var(--border-strong)', fontSize: 13, color: 'var(--ink-secondary)', marginBottom: 20 }}>
+                🛡️ アップロードされた動画・画像はAI解析直後にサーバーおよび一時領域から完全抹消されます。
+              </div>
+              <button
+                type="button"
+                className="btn-outline"
+                style={{ color: 'var(--accent-red)', borderColor: 'var(--accent-red-soft)' }}
+                onClick={async () => {
+                  if (!confirm('すべての会話履歴を削除しますか？')) return;
+                  await deleteAllSessions(user.token);
+                  onAllSessionsCleared();
+                  setNotice('すべての履歴を削除しました。');
+                }}
+              >
+                履歴をすべて削除
+              </button>
+            </>
+          )}
+
+          {section === 'feedback' && (
+            <>
+              <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 4px' }}>フィードバック・ご要望</h1>
+              <p style={{ fontSize: 13, color: 'var(--ink-secondary)', margin: '0 0 22px' }}>改善のご要望や不具合報告を送信できます。</p>
+              <label className="field-label">種別</label>
+              <select className="field-input" value={fbCat} onChange={(e) => setFbCat(e.target.value)}>
+                <option value="機能のご要望">機能のご要望</option>
+                <option value="バグ・不具合の報告">バグ・不具合の報告</option>
+                <option value="射形解析・精度について">射形解析・精度について</option>
+                <option value="その他">その他</option>
+              </select>
+              <label className="field-label">内容</label>
+              <textarea className="field-input" style={{ height: 110, padding: 10 }} value={fbMsg} onChange={(e) => setFbMsg(e.target.value)} placeholder="内容をご記入ください" />
+              <label className="field-label">返信先・お名前（任意）</label>
+              <input className="field-input" value={fbContact} onChange={(e) => setFbContact(e.target.value)} placeholder="メールアドレス等（任意）" />
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ width: 180 }}
+                onClick={async () => {
+                  if (!fbMsg.trim()) return;
+                  await sendFeedback(user.token, fbCat, fbMsg, fbContact);
+                  setFbMsg('');
+                  setNotice('フィードバックを送信しました。ありがとうございます！');
+                }}
+              >
+                開発者へ送信する
+              </button>
+            </>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+};

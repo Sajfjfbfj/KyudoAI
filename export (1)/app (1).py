@@ -4520,16 +4520,15 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 def _get_auth_secret() -> bytes:
-    """サーバー再起動でも変わらない安定した署名キーを取得"""
-    secret = ""  # nosec B105 – 初期値の空文字。パスワードではなくシークレット取得前の一時変数
+    """設定済みのサーバー秘密鍵を取得し、未設定時は署名を拒否する"""
     try:
-        secret = st.secrets.get("AUTH_SECRET", "") or st.secrets.get("GEMINI_API_KEY", "")
+        secret = str(st.secrets.get("AUTH_SECRET", "") or "").strip()
     except Exception:
-        secret = ""  # nosec B105 – シークレット読み込み失敗時のフォールバック初期化
+        secret = ""
     if not secret:
-        secret = os.environ.get("AUTH_SECRET", "") or os.environ.get("GEMINI_API_KEY", "")
+        secret = os.environ.get("AUTH_SECRET", "").strip()
     if not secret:
-        secret = "yumiqa-kyudo-ai-persistent-secret-v1"  # nosec B105 – シークレットではなくフォールバック用の固定ソルト文字列
+        raise RuntimeError("AUTH_SECRET must be configured in Streamlit secrets or the environment.")
     return hashlib.sha256(f"yumiqa:{secret}".encode("utf-8")).digest()
 
 def _ensure_restored_user(username: str):

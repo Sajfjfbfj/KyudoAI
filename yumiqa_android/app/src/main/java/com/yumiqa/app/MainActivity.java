@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
@@ -22,7 +23,9 @@ import androidx.appcompat.app.AppCompatActivity;
 
 public class MainActivity extends AppCompatActivity {
 
+    private static final String TAG = "MainActivity";
     private static final String APP_URL = "https://aikyudo-6d3n8m5yhzqubjdnr4bbax.streamlit.app/";
+    private static final String APP_HOST = Uri.parse(APP_URL).getHost();
     private static final String PREF_NAME = "yumiqa_auth_pref";
     private static final String KEY_AUTH_TOKEN = "auth_token";
 
@@ -127,8 +130,8 @@ public class MainActivity extends AppCompatActivity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
-        settings.setAllowFileAccess(true);
-        settings.setAllowContentAccess(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
@@ -164,18 +167,16 @@ public class MainActivity extends AppCompatActivity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                String url = request.getUrl().toString();
-                checkAndSaveAuthFromUrl(url);
-                if (url.startsWith("http://") || url.startsWith("https://")) {
+                Uri uri = request.getUrl();
+                String scheme = uri.getScheme();
+                if ("https".equalsIgnoreCase(scheme) && APP_HOST.equalsIgnoreCase(uri.getHost())) {
+                    checkAndSaveAuthFromUrl(uri.toString());
                     return false;
                 }
-                try {
-                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                    startActivity(intent);
+                if (!request.isForMainFrame()) {
                     return true;
-                } catch (Exception e) {
-                    return false;
                 }
+                return openExternalUrl(uri);
             }
 
             @Override
@@ -194,6 +195,15 @@ public class MainActivity extends AppCompatActivity {
                             .setDuration(400)
                             .withEndAction(() -> splashView.setVisibility(View.GONE));
                 }
+            }
+
+            private boolean openExternalUrl(Uri uri) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                    Log.w(TAG, "No external activity could handle WebView navigation (" + e.getClass().getSimpleName() + ").");
+                }
+                return true;
             }
         });
 
