@@ -286,10 +286,18 @@ export async function changePassword(token: string, new_password: string): Promi
   return data.message;
 }
 
-export async function sendFeedback(token: string, category: string, message: string, contact: string): Promise<void> {
-  await fetch(backendUrl('/api/feedback'), {
+export async function sendFeedback(
+  token: string,
+  category: string,
+  message: string,
+  contact: string,
+): Promise<{ ok: boolean; webhook_sent?: boolean; webhook_detail?: string }> {
+  const res = await fetch(backendUrl('/api/feedback'), {
     method: 'POST',
     headers: authHeaders(token),
     body: JSON.stringify({ category, message, contact }),
   });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || 'フィードバックの送信に失敗しました');
+  return data;
 }

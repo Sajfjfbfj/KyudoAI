@@ -330,9 +330,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
                 style={{ width: 180 }}
                 onClick={async () => {
                   if (!fbMsg.trim()) return;
-                  await sendFeedback(user.token, fbCat, fbMsg, fbContact);
-                  setFbMsg('');
-                  setNotice('フィードバックを送信しました。ありがとうございます！');
+                  try {
+                    const res = await sendFeedback(user.token, fbCat, fbMsg, fbContact);
+                    setFbMsg('');
+                    if (res.webhook_sent === false) {
+                      setNotice(`保存はされましたが Discord 通知に失敗しました（${res.webhook_detail || '詳細不明'}）`);
+                    } else {
+                      setNotice('フィードバックを送信しました。ありがとうございます！');
+                    }
+                  } catch (err: any) {
+                    setNotice(`送信エラー: ${err.message}`);
+                  }
                 }}
               >
                 開発者へ送信する

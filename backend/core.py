@@ -955,11 +955,13 @@ def save_custom_instructions(username: str, profile: str, response_pref: str) ->
     return payload
 
 
-def _notify_feedback_webhook(category: str, username: str, created_at: str, contact: str, message: str) -> None:
-    """FEEDBACK_WEBHOOK_URL（Discord / Slack の Incoming Webhook）へ通知する。失敗しても送信自体は成功扱い。"""
+def _notify_feedback_webhook(category: str, username: str, created_at: str, contact: str, message: str) -> tuple[bool, str]:
+    """FEEDBACK_WEBHOOK_URL（Discord / Slack の Incoming Webhook）へ通知し、成否と詳細を返す。"""
     url = get_secret("FEEDBACK_WEBHOOK_URL")
+    if not url:
+        return False, "FEEDBACK_WEBHOOK_URL が未設定です"
     if not url.startswith("https://"):
-        return
+        return False, "FEEDBACK_WEBHOOK_URL が https:// で始まっていません"
     lines = [f"📮 YUMIQA 新しいフィードバック [{category}]", f"{created_at} / ユーザー: {username}"]
     if contact:
         lines.append(f"連絡先: {contact}")
@@ -979,8 +981,11 @@ def _notify_feedback_webhook(category: str, username: str, created_at: str, cont
         )
         with urllib.request.urlopen(req, timeout=8) as resp:  # nosec B310 – https:// のみ
             resp.read()
+            return True, f"HTTP {resp.status}"
     except Exception as exc:
-        print(f"[feedback webhook failed] {type(exc).__name__}: {exc}", flush=True)
+        detail = f"{type(exc).__name__}: {exc}"
+        print(f"[feedback webhook failed] {detail}", flush=True)
+        return False, detail
 
 
 def submit_user_feedback(username: str, category: str, message: str, contact: str = "") -> dict[str, Any]:
@@ -995,15 +1000,21 @@ def submit_user_feedback(username: str, category: str, message: str, contact: st
             f.write(entry)
     except OSError as exc:
         print(f"[feedback file write failed] {exc}", flush=True)
-    # 通知は別スレッドで送り、フィードバック送信の応答を遅らせない
-    t = threading.Thread(
-        target=_notify_feedback_webhook,
-        args=(category, username, created_at, contact, message),
-        daemon=True,
-    )
+    result_box: list[tuple[bool, str]] = []
+
+    def _run() -> None:
+        result_box.append(_notify_feedback_webhook(category, username, created_at, contact, message))
+
+    t = threading.Thread(target=_run, daemon=True)
     t.start()
-    t.join(timeout=4.0)
-    return {"ok": True, "created_at": created_at}
+    t.join(timeout=6.0)
+    webhook_sent, webhook_detail = result_box[0] if result_box else (False, "送信がタイムアウトしました")
+    return {
+        "ok": True,
+        "created_at": created_at,
+        "webhook_sent": webhook_sent,
+        "webhook_detail": webhook_detail,
+    }
 
 
 def _build_memory_prompt_section(username: str, session_id: Optional[str] = None) -> str:
