@@ -53,6 +53,7 @@ export function App() {
   const [booting, setBooting] = useState(true);
   const [view, setView] = useState<'chat' | 'settings'>('chat');
   const [themeChoice, setThemeChoice] = useState<string>('自動');
+  const [fontSizeChoice, setFontSizeChoice] = useState<string>('標準 (16px)');
   const [characters, setCharacters] = useState<CharacterInfo[]>([]);
   const [selectedChar, setSelectedChar] = useState('師範（無幻先生）');
 
@@ -104,6 +105,13 @@ export function App() {
     return () => mq.removeEventListener('change', apply);
   }, [themeChoice]);
 
+  // 文字サイズ適用
+  useEffect(() => {
+    const match = String(fontSizeChoice || '').match(/(\d+)\s*px/i);
+    const px = match ? `${match[1]}px` : '16px';
+    document.documentElement.style.setProperty('--chat-font-size', px);
+  }, [fontSizeChoice]);
+
   // 初期ブート（キャラクター取得＋既存トークン復元）
   useEffect(() => {
     fetchHealth()
@@ -125,6 +133,7 @@ export function App() {
         const authUser: AuthUser = { ...u, token: tok };
         setUser(authUser);
         setThemeChoice(u.settings?.ui_theme || '自動');
+        setFontSizeChoice(u.settings?.font_size || '標準 (16px)');
       })
       .catch(() => {
         localStorage.removeItem(TOKEN_KEY);
@@ -156,6 +165,7 @@ export function App() {
       localStorage.setItem(SAVED_USER_KEY, u.display_name || u.username);
     }
     setThemeChoice(u.settings?.ui_theme || '自動');
+    setFontSizeChoice(u.settings?.font_size || '標準 (16px)');
     setUser(u);
     setView('chat');
     setMessages([]);
@@ -356,6 +366,7 @@ export function App() {
         onLogout={handleLogout}
         onSettingsUpdated={(s: UserSettings) => {
           setThemeChoice(s.ui_theme || '自動');
+          setFontSizeChoice(s.font_size || '標準 (16px)');
           setUser({ ...user, settings: s });
         }}
         onAllSessionsCleared={() => {
