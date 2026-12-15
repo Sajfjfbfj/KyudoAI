@@ -65,6 +65,7 @@ export function App() {
   const [pzPref, setPzPref] = useState('');
   const [pzSaving, setPzSaving] = useState(false);
   const [pzNotice, setPzNotice] = useState('');
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [characters, setCharacters] = useState<CharacterInfo[]>([]);
   const [selectedChar, setSelectedChar] = useState('師範（無幻先生）');
 
@@ -122,6 +123,16 @@ export function App() {
     const px = match ? `${match[1]}px` : '16px';
     document.documentElement.style.setProperty('--chat-font-size', px);
   }, [fontSizeChoice]);
+
+  // PWAインストールプロンプト捕捉
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+  }, []);
 
   // 初期ブート（キャラクター取得＋既存トークン復元）
   useEffect(() => {
@@ -585,6 +596,20 @@ export function App() {
             </button>
             {helpOpen && (
               <div className="popover-menu" style={{ top: 38, right: 0, minWidth: 190 }}>
+                {installPrompt && (
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={async () => {
+                      setHelpOpen(false);
+                      installPrompt.prompt();
+                      await installPrompt.userChoice?.catch(() => {});
+                      setInstallPrompt(null);
+                    }}
+                  >
+                    📲 アプリをインストール
+                  </button>
+                )}
                 <button type="button" className="menu-item" onClick={() => { setHelpOpen(false); void openPersonalizeModal(); }}>パーソナライズ</button>
                 <button type="button" className="menu-item" onClick={() => { setView('settings'); setHelpOpen(false); }}>設定を開く</button>
                 <a className="menu-item" href={backendUrl('/static/YUMIQA.apk')} download="YUMIQA.apk" style={{ textDecoration: 'none' }}>Androidアプリ(APK)</a>

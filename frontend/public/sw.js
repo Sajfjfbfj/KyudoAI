@@ -1,13 +1,15 @@
-// 最小限のService Worker (PWAインストール要件を満たすためのキャッシュ・パススルー)
-self.addEventListener('install', (e) => {
+// 最小限のService Worker (PWAインストール要件を満たすためのパススルー)
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(clients.claim());
+  e.waitUntil(self.clients.claim());
 });
 
 self.addEventListener('fetch', (e) => {
-  // 通常のフェッチを通す
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return;
   e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
 });
