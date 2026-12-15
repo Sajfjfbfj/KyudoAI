@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Search, Shield, Sliders, Sun, Sparkles, Database, MessageSquare, User, LogOut } from 'lucide-react';
+import { ArrowLeft, PanelLeft, Search, Shield, Sliders, Sun, Sparkles, Database, MessageSquare, User, LogOut } from 'lucide-react';
 import { changePassword, deleteAllSessions, fetchSettings, sendFeedback, updateCustomInstructions, updateMemory, updateSettings } from '../api';
 import { AuthUser, UserSettings } from '../types';
 
@@ -18,6 +18,7 @@ const THEMES = ['自動', 'ライト', 'ダーク'];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogout, onSettingsUpdated, onAllSessionsCleared }) => {
   const [section, setSection] = useState('account');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [query, setQuery] = useState('');
   const [settings, setSettings] = useState<UserSettings>(user.settings);
   const [memory, setMemory] = useState<string[]>([]);
@@ -61,9 +62,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <aside className={`sidebar ${sidebarOpen ? '' : 'collapsed'}`}>
         <div className="sb-header">
           <div className="sb-brand">YUMIQA chat</div>
+          <button type="button" className="icon-btn" onClick={() => setSidebarOpen(false)} title="メニューを閉じる">
+            <PanelLeft size={16} />
+          </button>
         </div>
         <button type="button" className="menu-item" style={{ marginBottom: 8, fontWeight: 500 }} onClick={onBack}>
           <ArrowLeft size={16} /> チャットに戻る
@@ -82,6 +86,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
               onClick={() => {
                 setSection(it.key);
                 setNotice('');
+                if (window.innerWidth <= 768) setSidebarOpen(false);
               }}
             >
               {it.icon}
@@ -97,6 +102,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
       </aside>
 
       <main className="settings-main">
+        {!sidebarOpen && (
+          <div style={{ padding: '12px 16px 0' }}>
+            <button type="button" className="icon-btn" onClick={() => setSidebarOpen(true)} title="メニューを開く">
+              <PanelLeft size={16} />
+            </button>
+          </div>
+        )}
         <div className="settings-container">
           {notice && (
             <div style={{ padding: '10px 14px', borderRadius: 10, background: 'var(--primary-container)', fontSize: 13, marginBottom: 16 }}>
