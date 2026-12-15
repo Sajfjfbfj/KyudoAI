@@ -1309,33 +1309,38 @@ def auto_extract_and_save_memory(username: str, user_text: str) -> list[str]:
     if not (settings.get("memory_enabled", True) and settings.get("auto_learn", True)):
         return []
     trigger_words = (
-        "弓力", "kg", "キロ", "段", "級", "高校", "大学", "部活", "矢尺", "cm", "流派",
-        "直心", "肥後", "グラス", "カーボン", "早気", "もたれ", "手の内", "審査",
-        "大会", "歴", "年目", "錬士", "教士", "範士", "称号",
-        "覚えて", "記憶", "メモリー", "カルテ", "パーソナライズ", "カスタム指示",
-        "今後は", "これから", "ずっと", "目標", "身長", "利き手", "悩み", "癖",
-        "口調", "箇条書き", "短く", "詳しく", "答えて",
+        "弓", "矢", "kg", "キロ", "段", "級", "中学", "高校", "大学", "部活", "社会人",
+        "cm", "流派", "直心", "肥後", "グラス", "カーボン", "早気", "もたれ", "手の内",
+        "審査", "大会", "歴", "年目", "錬士", "教士", "範士", "称号", "私", "僕", "俺",
+        "覚えて", "記憶", "メモ", "カルテ", "パーソナライズ", "カスタム指示",
+        "今後", "これから", "ずっと", "目標", "身長", "利き手", "悩み", "癖",
+        "苦手", "得意", "口調", "箇条書き", "短く", "詳しく", "答えて", "お願い",
     )
     if not any(word in user_text for word in trigger_words):
         return []
     prompt = (
         "以下は弓道の射手の発言です。今後の指導に永続的に反映すべき情報があれば抽出してください。\n"
-        "・射手自身の情報（弓具・段位・所属・悩み・癖・目標・体格など）は `MEMORY: 内容`（25文字以内）\n"
+        "・射手自身の情報（弓具・段位・所属・悩み・癖・目標・体格・苦手など）は `MEMORY: 内容`（25文字以内）\n"
         "・AIの答え方への要望（口調・長さ・形式・説明レベルなど）は `PREF: 内容`（40文字以内）\n"
         "最大2行まで出力し、該当がなければ「なし」とだけ答えてください。\n\n"
         f"【発言】\n{user_text}\n\n"
         "段位は「MEMORY: 段位: 参段」、称号は「MEMORY: 称号: 錬士」の形式で出力してください。"
     )
-    try:
-        result = genai.Client(api_key=api_key).models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=prompt,
-        )
-    except Exception as exc:
-        print(f"[auto_extract_and_save_memory error]: {exc}", flush=True)
-        return []
-    text = getattr(result, "text", None) or ""
-    if not text or text.strip() == "なし":
+    text = ""
+    client = genai.Client(api_key=api_key)
+    for m_name in ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"):
+        try:
+            result = client.models.generate_content(
+                model=m_name,
+                contents=prompt,
+            )
+            text = (getattr(result, "text", None) or "").strip()
+            if text:
+                break
+        except Exception as exc:
+            print(f"[auto_extract_and_save_memory error] model={m_name}: {exc}", flush=True)
+            continue
+    if not text or text == "なし":
         return []
     saved = []
     for line in text.splitlines():

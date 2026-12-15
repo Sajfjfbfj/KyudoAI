@@ -233,11 +233,21 @@ def api_chat_stream(req: ChatStreamReq, user=Depends(_resolve_user)):
         pool = ThreadPoolExecutor(max_workers=2)
         api_key = core.get_secret("GEMINI_API_KEY")
         first_question = not req.is_regenerate and sum(m.get("role") == "user" for m in messages) == 1
+        explicit_personalize = any(
+            kw in req.message
+            for kw in ("覚えて", "記憶", "メモ", "カルテ", "パーソナライズ", "今後は", "これから")
+        )
         memory_future = (
             pool.submit(core.auto_extract_and_save_memory, uname, req.message)
             if api_key and not req.is_regenerate
             else None
         )
+        prefetched_memory: list[str] = []
+        if explicit_personalize and memory_future is not None:
+            try:
+                prefetched_memory = memory_future.result(timeout=4.0) or []
+            except Exception:
+                prefetched_memory = []
         title_future = (
             pool.submit(core.generate_smart_title, req.message)
             if api_key and first_question
@@ -265,8 +275,8 @@ def api_chat_stream(req: ChatStreamReq, user=Depends(_resolve_user)):
                 "content": full_reply,
                 "log_id": log_id,
             }
-            memory_items: list[str] = []
-            if memory_future is not None:
+            memory_items: list[str] = list(prefetched_memory)
+            if not memory_items and memory_future is not None:
                 try:
                     memory_items = memory_future.result(timeout=1.5) or []
                 except Exception:
