@@ -357,28 +357,71 @@ function worldToYumiqaJoints(obs: Observation, cameraAngle: string): {
     R_Elbow: r3(scaled.R_Elbow),
     R_Wrist: r3(rWristS),
     L_Hip: r3(scaled.L_Hip),
-    L_Foot: r3(scaled.L_Ankle),
+    L_Foot: r3([scaled.L_Ankle[0], clamp(scaled.L_Ankle[1], -0.06, 0.06), scaled.L_Ankle[2]]),
     R_Hip: r3(scaled.R_Hip),
-    R_Foot: r3(scaled.R_Ankle),
+    R_Foot: r3([scaled.R_Ankle[0], clamp(scaled.R_Ankle[1], -0.06, 0.06), scaled.R_Ankle[2]]),
     Bow_Top: r3(bowTopS),
     Bow_Bottom: r3(bowBotS),
     Kuchiwari: r3(kuchiwariS),
   };
 
-  const torsoVec = sub3(shMidS, hipMidS);
-  const torsoZ = Math.max(0.15, torsoVec[2]);
-  let rollDeg = (Math.atan2(torsoVec[0], torsoZ) * 180) / Math.PI;
-  let pitchDeg = (Math.atan2(-torsoVec[1], torsoZ) * 180) / Math.PI;
+  // 単眼カメラ（特に正面撮影）の奥行き(Y)バイアスによる体幹の前傾見えを補正
+  if (cameraAngle === 'front' || cameraAngle === 'oblique') {
+    const yDamp = cameraAngle === 'front' ? 0.2 : 0.55;
+    const pelvisY = joints.Pelvis[1];
+    const shYOffset = ((joints.L_Shoulder[1] + joints.R_Shoulder[1]) * 0.5 - pelvisY) * (1 - yDamp);
+    for (const k of ['Chest', 'Neck', 'Head', 'L_Shoulder', 'R_Shoulder', 'L_Elbow', 'R_Elbow', 'L_Wrist', 'R_Wrist', 'Kuchiwari', 'Bow_Top', 'Bow_Bottom']) {
+      joints[k] = [joints[k][0], round3(joints[k][1] - shYOffset), joints[k][2]];
+    }
+  }
+
+  // _enforce_bone_length_and_2d_consistency (ported from kyudo_biomechanics.py)
+  const s = clamp(scale, 0.78, 1.25);
+  const constrainLink = (pKey: string, cKey: string, targetLen: number, defaultSign: number) => {
+    const p = joints[pKey];
+    const c = joints[cKey];
+    if (!p || !c) return;
+    const dx = c[0] - p[0];
+    const dz = c[2] - p[2];
+    const dyRaw = c[1] - p[1];
+    const dyGeo = Math.sqrt(Math.max(0, targetLen * targetLen - (dx * dx + dz * dz)));
+    const sign = dyRaw > 0.015 ? 1.0 : dyRaw < -0.015 ? -1.0 : defaultSign;
+    const dyNew = sign * (Math.abs(dyRaw) * 0.35 + dyGeo * 0.65);
+    joints[cKey] = [round3(c[0]), round3(clamp(p[1] + dyNew, -0.55, 0.55)), round3(c[2])];
+  };
+  constrainLink('L_Shoulder', 'L_Elbow', 0.29 * s, -1.0);
+  constrainLink('L_Elbow', 'L_Wrist', 0.25 * s, -1.0);
+  constrainLink('R_Shoulder', 'R_Elbow', 0.29 * s, 1.0);
+  constrainLink('R_Elbow', 'R_Wrist', 0.25 * s, -1.0);
+  const lwC = joints.L_Wrist;
+  const rwC = joints.R_Wrist;
+  const dxWrC = lwC[0] - rwC[0];
+  const tKwC = Math.abs(dxWrC) > 1e-4 ? clamp((0 - rwC[0]) / dxWrC, 0, 1) : 0.25;
+  joints.Kuchiwari = [
+    round3(rwC[0] + tKwC * (lwC[0] - rwC[0])),
+    round3(rwC[1] + tKwC * (lwC[1] - rwC[1])),
+    round3(rwC[2] + tKwC * (lwC[2] - rwC[2])),
+  ];
+  joints.Bow_Top = [round3(lwC[0]), round3(lwC[1]), joints.Bow_Top[2]];
+  joints.Bow_Bottom = [round3(lwC[0]), round3(lwC[1]), joints.Bow_Bottom[2]];
+
+  const adjShMidY = (joints.L_Shoulder[1] + joints.R_Shoulder[1]) * 0.5;
+  const adjShMidZ = (joints.L_Shoulder[2] + joints.R_Shoulder[2]) * 0.5;
+  const adjTorsoZ = Math.max(0.15, adjShMidZ - joints.Pelvis[2]);
+  const adjTorsoX = (joints.L_Shoulder[0] + joints.R_Shoulder[0]) * 0.5 - joints.Pelvis[0];
+  const adjTorsoY = adjShMidY - joints.Pelvis[1];
+  let rollDeg = (Math.atan2(adjTorsoX, adjTorsoZ) * 180) / Math.PI;
+  let pitchDeg = (Math.atan2(-adjTorsoY, adjTorsoZ) * 180) / Math.PI;
 
   const shDiffZ = scaled.L_Shoulder[2] - scaled.R_Shoulder[2];
   const elbowDiffZ = scaled.R_Elbow[2] - scaled.L_Elbow[2];
   let shoulderDrawLevel = clamp(elbowDiffZ * 25 + shDiffZ * 15, -10, 10);
 
-  const earShRatio = ((dist3(scaled.L_Ear, scaled.L_Shoulder) + dist3(scaled.R_Ear, scaled.R_Shoulder)) * 0.5) / Math.max(0.25, torsoZ);
-  const shLineY = (scaled.L_Shoulder[1] + scaled.R_Shoulder[1]) * 0.5;
-  const oshideYCm = (lWristS[1] - shLineY) * 100;
-  const torikakeYCm = (rWristS[1] - shLineY) * 100;
-  const elbowBackCm = (scaled.R_Elbow[1] - shLineY - 0.12) * 100;
+  const earShRatio = ((dist3(scaled.L_Ear, scaled.L_Shoulder) + dist3(scaled.R_Ear, scaled.R_Shoulder)) * 0.5) / Math.max(0.25, adjTorsoZ);
+  const shLineY = (joints.L_Shoulder[1] + joints.R_Shoulder[1]) * 0.5;
+  const oshideYCm = (joints.L_Wrist[1] - shLineY) * 100;
+  const torikakeYCm = (joints.R_Wrist[1] - shLineY) * 100;
+  const elbowBackCm = (joints.R_Elbow[1] - shLineY - 0.12) * 100;
 
   const ls2 = obs.lms2d[IDX_L_SHOULDER];
   const rs2 = obs.lms2d[IDX_R_SHOULDER];
