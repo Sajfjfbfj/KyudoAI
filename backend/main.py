@@ -265,8 +265,12 @@ def api_chat_stream(req: ChatStreamReq, user=Depends(_resolve_user)):
                 "content": full_reply,
                 "log_id": log_id,
             }
-            if memory_future is not None and memory_future.done():
-                memory_items = memory_future.result()
+            memory_items: list[str] = []
+            if memory_future is not None:
+                try:
+                    memory_items = memory_future.result(timeout=1.5) or []
+                except Exception:
+                    memory_items = []
                 if memory_items:
                     assistant_message["memory_items"] = memory_items
             messages.append(assistant_message)
@@ -280,7 +284,7 @@ def api_chat_stream(req: ChatStreamReq, user=Depends(_resolve_user)):
             )
             custom_title = title_future.result() if title_future is not None and title_future.done() else None
             saved = core.save_current_session(uname, req.session_id, messages, custom_title=custom_title)
-            yield f"data: {json.dumps({'type': 'done', 'session': {'id': saved['id'], 'title': saved['title'], 'updated_at': saved['updated_at'], 'message_count': len(messages)}, 'log_id': log_id}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'session': {'id': saved['id'], 'title': saved['title'], 'updated_at': saved['updated_at'], 'message_count': len(messages)}, 'log_id': log_id, 'memory_items': memory_items}, ensure_ascii=False)}\n\n"
         finally:
             pool.shutdown(wait=False)
 

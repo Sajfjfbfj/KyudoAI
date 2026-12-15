@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Sparkles,
   Trash2,
   Volume2,
 } from 'lucide-react';
@@ -24,10 +25,13 @@ import {
   fetchHealth,
   fetchSessionMessages,
   fetchSessions,
+  fetchSettings,
   renameSession,
   streamAnalyzeMedia,
   streamChat,
   togglePin,
+  updateCustomInstructions,
+  updateMemory,
   verifyToken,
 } from './api';
 import { AuthView } from './components/AuthView';
@@ -54,6 +58,13 @@ export function App() {
   const [view, setView] = useState<'chat' | 'settings'>('chat');
   const [themeChoice, setThemeChoice] = useState<string>('自動');
   const [fontSizeChoice, setFontSizeChoice] = useState<string>('標準 (16px)');
+  const [personalizeOpen, setPersonalizeOpen] = useState(false);
+  const [pzMemory, setPzMemory] = useState<string[]>([]);
+  const [pzNewMemory, setPzNewMemory] = useState('');
+  const [pzProfile, setPzProfile] = useState('');
+  const [pzPref, setPzPref] = useState('');
+  const [pzSaving, setPzSaving] = useState(false);
+  const [pzNotice, setPzNotice] = useState('');
   const [characters, setCharacters] = useState<CharacterInfo[]>([]);
   const [selectedChar, setSelectedChar] = useState('師範（無幻先生）');
 
@@ -321,6 +332,16 @@ export function App() {
           if (done.session) {
             setSessions((prev) => [done.session!, ...prev.filter((s) => s.id !== done.session!.id)]);
           }
+          if (done.memory_items?.length) {
+            setMessages((prev) => {
+              const copy = [...prev];
+              const last = copy[copy.length - 1];
+              if (last && last.role === 'assistant') {
+                copy[copy.length - 1] = { ...last, memory_items: done.memory_items };
+              }
+              return copy;
+            });
+          }
         },
       );
     } catch (err: any) {
@@ -331,6 +352,38 @@ export function App() {
       });
     } finally {
       setIsStreaming(false);
+    }
+  };
+
+  const openPersonalizeModal = async () => {
+    if (!user) return;
+    setPzNotice('');
+    setPersonalizeOpen(true);
+    try {
+      const res = await fetchSettings(user.token);
+      setPzMemory(res.memory || []);
+      setPzProfile(res.custom_instructions?.profile || '');
+      setPzPref(res.custom_instructions?.response_pref || '');
+    } catch {
+      // ignore
+    }
+  };
+
+  const savePersonalizeFromChat = async () => {
+    if (!user) return;
+    setPzSaving(true);
+    try {
+      const nextMemory = pzNewMemory.trim() ? [...pzMemory, pzNewMemory.trim()] : pzMemory;
+      if (pzNewMemory.trim()) {
+        setPzMemory(nextMemory);
+        setPzNewMemory('');
+      }
+      await updateMemory(user.token, nextMemory);
+      await updateCustomInstructions(user.token, pzProfile, pzPref);
+      setPzNotice('パーソナライズを保存しました');
+      setTimeout(() => setPersonalizeOpen(false), 600);
+    } finally {
+      setPzSaving(false);
     }
   };
 
@@ -532,6 +585,7 @@ export function App() {
             </button>
             {helpOpen && (
               <div className="popover-menu" style={{ top: 38, right: 0, minWidth: 190 }}>
+                <button type="button" className="menu-item" onClick={() => { setHelpOpen(false); void openPersonalizeModal(); }}>パーソナライズ</button>
                 <button type="button" className="menu-item" onClick={() => { setView('settings'); setHelpOpen(false); }}>設定を開く</button>
                 <a className="menu-item" href={backendUrl('/static/YUMIQA.apk')} download="YUMIQA.apk" style={{ textDecoration: 'none' }}>Androidアプリ(APK)</a>
               </div>
@@ -585,6 +639,11 @@ export function App() {
                         isLatest={idx === messages.length - 1}
                       />
                       <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content || (isStreaming ? '考えています…' : '')}</ReactMarkdown>
+                      {m.memory_items && m.memory_items.length > 0 && (
+                        <div style={{ marginTop: 8, padding: '6px 10px', borderRadius: 8, background: 'var(--primary-container)', fontSize: 12, color: 'var(--ink-secondary)' }}>
+                          🧠 パーソナライズに記録しました: {m.memory_items.join(' / ')}
+                        </div>
+                      )}
                       {!isStreaming && m.content && (
                         <div className="msg-actions">
                           <button type="button" className="icon-btn" title="コピー" onClick={() => navigator.clipboard.writeText(m.content)}>
@@ -680,6 +739,16 @@ export function App() {
                     <Paperclip size={14} />
                     <span>添付</span>
                   </button>
+                  <button
+                    type="button"
+                    className="attach-btn"
+                    onClick={() => void openPersonalizeModal()}
+                    disabled={user.is_guest}
+                    title={user.is_guest ? 'パーソナライズはログイン後に利用できます' : 'チャット画面からパーソナライズを設定'}
+                  >
+                    <Sparkles size={14} />
+                    <span>パーソナライズ</span>
+                  </button>
                 </div>
 
                 <div className="composer-right">
@@ -720,6 +789,89 @@ export function App() {
           </div>
         </div>
       </div>
+
+      {personalizeOpen && (
+        <div className="modal-backdrop" onClick={() => setPersonalizeOpen(false)}>
+          <div className="modal-card" role="dialog" aria-modal="true" aria-label="パーソナライズ設定" style={{ maxWidth: 520, width: '92%' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ margin: 0, fontSize: 17 }}>✨ パーソナライズ（チャット連携）</h3>
+              <button type="button" className="icon-btn" onClick={() => setPersonalizeOpen(false)} aria-label="閉じる">✕</button>
+            </div>
+            <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+              チャットで「覚えておいて：〇〇」「今後は〇〇で答えて」と話しかけても自動保存されます。ここで直接編集もできます。
+            </p>
+
+            {pzNotice && (
+              <div style={{ padding: '8px 12px', borderRadius: 8, background: 'var(--primary-container)', fontSize: 12.5, marginBottom: 10 }}>
+                {pzNotice}
+              </div>
+            )}
+
+            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>射手カルテ（メモリー）</div>
+            <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+              <input
+                className="field-input"
+                style={{ marginBottom: 0, flex: 1 }}
+                value={pzNewMemory}
+                onChange={(e) => setPzNewMemory(e.target.value)}
+                placeholder="例: 弓力13kg / 左利き / 早気を直したい"
+              />
+              <button
+                type="button"
+                className="btn-outline"
+                onClick={() => {
+                  if (!pzNewMemory.trim()) return;
+                  setPzMemory((prev) => [...prev, pzNewMemory.trim()]);
+                  setPzNewMemory('');
+                }}
+              >
+                追加
+              </button>
+            </div>
+            {pzMemory.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12, maxHeight: 110, overflowY: 'auto' }}>
+                {pzMemory.map((item, idx) => (
+                  <span key={idx} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, background: 'var(--surface-2)', fontSize: 12 }}>
+                    {item}
+                    <button
+                      type="button"
+                      style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--ink-muted)', padding: 0 }}
+                      onClick={() => setPzMemory((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>自分のプロフィール・状況</div>
+            <textarea
+              className="field-input"
+              style={{ minHeight: 62, padding: 10, marginBottom: 10 }}
+              value={pzProfile}
+              onChange={(e) => setPzProfile(e.target.value)}
+              placeholder="例: 弓道歴3年、参段を目指しています"
+            />
+
+            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>AIへの回答スタイル指定</div>
+            <textarea
+              className="field-input"
+              style={{ minHeight: 62, padding: 10, marginBottom: 14 }}
+              value={pzPref}
+              onChange={(e) => setPzPref(e.target.value)}
+              placeholder="例: 箇条書きで簡潔に、専門用語はやさしく説明してほしい"
+            />
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="btn-outline" onClick={() => setPersonalizeOpen(false)}>キャンセル</button>
+              <button type="button" className="btn-primary" style={{ width: 'auto', padding: '0 18px' }} disabled={pzSaving} onClick={() => void savePersonalizeFromChat()}>
+                {pzSaving ? '保存中…' : '保存する'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

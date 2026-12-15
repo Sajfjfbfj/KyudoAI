@@ -1312,14 +1312,19 @@ def auto_extract_and_save_memory(username: str, user_text: str) -> list[str]:
         "弓力", "kg", "キロ", "段", "級", "高校", "大学", "部活", "矢尺", "cm", "流派",
         "直心", "肥後", "グラス", "カーボン", "早気", "もたれ", "手の内", "審査",
         "大会", "歴", "年目", "錬士", "教士", "範士", "称号",
+        "覚えて", "記憶", "メモリー", "カルテ", "パーソナライズ", "カスタム指示",
+        "今後は", "これから", "ずっと", "目標", "身長", "利き手", "悩み", "癖",
+        "口調", "箇条書き", "短く", "詳しく", "答えて",
     )
     if not any(word in user_text for word in trigger_words):
         return []
     prompt = (
-        "以下は弓道の射手の発言です。今後の指導に必要な永続的な個人情報（弓具、段位、所属、悩み、目標など）があれば、"
-        "1〜2個の簡潔な箇条書き（各20文字以内）で抽出してください。該当がなければ「なし」とだけ答えてください。\n\n"
+        "以下は弓道の射手の発言です。今後の指導に永続的に反映すべき情報があれば抽出してください。\n"
+        "・射手自身の情報（弓具・段位・所属・悩み・癖・目標・体格など）は `MEMORY: 内容`（25文字以内）\n"
+        "・AIの答え方への要望（口調・長さ・形式・説明レベルなど）は `PREF: 内容`（40文字以内）\n"
+        "最大2行まで出力し、該当がなければ「なし」とだけ答えてください。\n\n"
         f"【発言】\n{user_text}\n\n"
-        "段位は「段位: 参段」、称号は「称号: 錬士」の形式で出力してください。"
+        "段位は「MEMORY: 段位: 参段」、称号は「MEMORY: 称号: 錬士」の形式で出力してください。"
     )
     try:
         result = genai.Client(api_key=api_key).models.generate_content(
@@ -1330,12 +1335,26 @@ def auto_extract_and_save_memory(username: str, user_text: str) -> list[str]:
         print(f"[auto_extract_and_save_memory error]: {exc}", flush=True)
         return []
     text = getattr(result, "text", None) or ""
-    if not text or "なし" in text:
+    if not text or text.strip() == "なし":
         return []
     saved = []
     for line in text.splitlines():
         item = line.strip().lstrip("・-*\t ")
-        if item and not item.startswith("なし") and len(item) <= 40:
+        if not item or item.startswith("なし"):
+            continue
+        if item.upper().startswith("PREF:"):
+            pref_val = item[5:].strip()
+            if pref_val and len(pref_val) <= 60:
+                ci = load_custom_instructions(username)
+                cur_pref = (ci.get("response_pref") or "").strip()
+                if pref_val not in cur_pref:
+                    new_pref = f"{cur_pref}\n・{pref_val}".strip() if cur_pref else f"・{pref_val}"
+                    save_custom_instructions(username, ci.get("profile", ""), new_pref)
+                    saved.append(f"回答設定: {pref_val}")
+            continue
+        if item.upper().startswith("MEMORY:"):
+            item = item[7:].strip()
+        if item and len(item) <= 40:
             add_user_memory_item(username, item)
             saved.append(item)
     return saved

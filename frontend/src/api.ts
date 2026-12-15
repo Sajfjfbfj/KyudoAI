@@ -107,7 +107,7 @@ export async function streamChat(
   charName: string,
   isRegenerate: boolean,
   onToken: (text: string) => void,
-  onDone: (payload: { session?: SessionSummary; log_id?: string }) => void,
+  onDone: (payload: { session?: SessionSummary; log_id?: string; memory_items?: string[] }) => void,
 ): Promise<void> {
   const res = await fetch(backendUrl('/api/chat/stream'), {
     method: 'POST',

@@ -40,4 +40,5 @@ export interface ChatMessage {
   log_id?: string;
   muscle_data?: Record<string, number>;
   posture_data?: Record<string, any>;
+  memory_items?: string[];
 }
