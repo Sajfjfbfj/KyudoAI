@@ -33,6 +33,7 @@ import {
 import { AuthView } from './components/AuthView';
 import { SettingsView } from './components/SettingsView';
 import { VizPanel } from './components/VizPanel';
+import { analyzeMediaInBrowser } from './poseAnalyzer';
 import { AuthUser, CharacterInfo, ChatMessage, SessionSummary, UserSettings } from './types';
 
 const TOKEN_KEY = 'yumiqa_spa_token';
@@ -217,6 +218,7 @@ export function App() {
       const assistantIndex = messages.length + 1;
       setMessages((prev) => [...prev, userMsg, { role: 'assistant', char: selectedChar, content: '' }]);
       try {
+        const clientBio = await analyzeMediaInBrowser(filesToSend);
         await streamAnalyzeMedia(
           user.token,
           currentSessionId,
@@ -268,6 +270,7 @@ export function App() {
               setSessions((prev) => [done.session!, ...prev.filter((s) => s.id !== done.session!.id)]);
             }
           },
+          clientBio,
         );
       } catch (err: any) {
         setMessages((prev) => {

@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.4.0",
     "@types/plotly.js-dist-min": "^2.3.4",
     "lucide-react": "^0.475.0",
     "plotly.js-dist-min": "^4.3.1",

@@ -292,6 +292,7 @@ async def api_analyze_stream(
     session_id: str = Form(...),
     char_name: str = Form("射技動作分析AI（KYUDO-ANALYST）"),
     note: str = Form(""),
+    client_bio_json: Optional[str] = Form(default=None),
     files: list[UploadFile] = File(default=[]),
     file: Optional[UploadFile] = File(default=None),
     user=Depends(_resolve_user),
@@ -322,17 +323,38 @@ async def api_analyze_stream(
         "file_size": " / ".join(file_sizes),
     })
 
+    client_bio_data: Optional[dict[str, Any]] = None
+    if client_bio_json:
+        try:
+            parsed_bio = json.loads(client_bio_json)
+            if isinstance(parsed_bio, dict) and parsed_bio.get("available"):
+                client_bio_data = parsed_bio
+        except Exception:
+            client_bio_data = None
+
     def event_gen():
         chunks = []
         viz: dict[str, Any] = {}
         research = {}
-        for ev in core.analyze_media_stream(uname, char_name, note, media_files, research_out=research):
-            if ev["type"] == "token":
-                chunks.append(ev["text"])
-                yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
-            elif ev["type"] == "viz":
-                viz = ev
-                yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+        try:
+            for ev in core.analyze_media_stream(
+                uname,
+                char_name,
+                note,
+                media_files,
+                research_out=research,
+                client_bio_data=client_bio_data,
+            ):
+                if ev["type"] == "token":
+                    chunks.append(ev["text"])
+                    yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+                elif ev["type"] == "viz":
+                    viz = ev
+                    yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+        except Exception as e:
+            err_text = f"⚠️ 解析中にエラーが発生しました: {e}"
+            chunks.append(err_text)
+            yield f"data: {json.dumps({'type': 'token', 'text': err_text}, ensure_ascii=False)}\n\n"
         full_reply = "".join(chunks).strip()
         log_id = f"analyze_{session_id}_{len(messages)}"
         assistant_msg: dict[str, Any] = {

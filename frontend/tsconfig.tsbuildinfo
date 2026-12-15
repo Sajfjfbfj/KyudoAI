@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/api.ts","./src/legal.ts","./src/main.tsx","./src/types.ts","./src/vite-env.d.ts","./src/components/authview.tsx","./src/components/settingsview.tsx","./src/components/vizpanel.tsx"],"version":"5.9.3"}
+{"root":["./src/app.tsx","./src/api.ts","./src/legal.ts","./src/main.tsx","./src/poseanalyzer.ts","./src/types.ts","./src/vite-env.d.ts","./src/components/authview.tsx","./src/components/settingsview.tsx","./src/components/vizpanel.tsx"],"version":"5.9.3"}

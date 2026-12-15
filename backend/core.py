@@ -2114,6 +2114,7 @@ def analyze_media_stream(
     media_files: list[tuple[bytes, str]] | bytes,
     filename: Optional[str] = None,
     research_out: Optional[dict[str, Any]] = None,
+    client_bio_data: Optional[dict[str, Any]] = None,
 ) -> Generator[dict[str, Any], None, None]:
     if isinstance(media_files, bytes):
         selected_files = [(media_files, filename or "video.mp4")]
@@ -2200,12 +2201,31 @@ def analyze_media_stream(
         side_pool = ThreadPoolExecutor(max_workers=2)
         upload_future = side_pool.submit(_upload_all_media)
 
-        if kb is None:
+        local_pose_disabled = get_secret("DISABLE_LOCAL_POSE").lower() in ("1", "true", "yes")
+        if isinstance(client_bio_data, dict) and client_bio_data.get("available"):
+            bio_data = dict(client_bio_data)
+            kfs = []
+            for b64_item in (bio_data.get("keyframes_b64") or [])[:4]:
+                try:
+                    if isinstance(b64_item, str) and b64_item:
+                        kfs.append({"jpeg": base64.b64decode(b64_item)})
+                except Exception:
+                    pass
+            bio_data["keyframes_jpeg"] = kfs
+            kai_b64 = bio_data.get("kai_frame_b64")
+            if isinstance(kai_b64, str) and kai_b64:
+                try:
+                    bio_data["kai_frame_jpeg"] = base64.b64decode(kai_b64)
+                except Exception:
+                    pass
+        elif local_pose_disabled:
+            bio_reason = "disabled_by_env"
+        elif kb is None:
             bio_reason = "module_missing"
         elif not kb.is_cv_pose_available():
             bio_reason = "engine_unavailable"
 
-        if kb is not None and kb.is_cv_pose_available():
+        if not bio_data.get("available") and not local_pose_disabled and kb is not None and kb.is_cv_pose_available():
             bio_list = []
             for path, ext in zip(tmp_paths, exts):
                 try:

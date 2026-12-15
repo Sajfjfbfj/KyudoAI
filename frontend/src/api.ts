@@ -160,11 +160,15 @@ export async function streamAnalyzeMedia(
     }[];
   }) => void,
   onDone: (payload: { session?: SessionSummary; log_id?: string }) => void,
+  clientBio?: unknown,
 ): Promise<void> {
   const form = new FormData();
   form.append('session_id', sessionId);
   form.append('char_name', charName);
   form.append('note', note);
+  if (clientBio) {
+    form.append('client_bio_json', JSON.stringify(clientBio));
+  }
   files.forEach((file) => form.append('files', file));
   const res = await fetch(backendUrl('/api/analyze/stream'), {
     method: 'POST',
@@ -178,6 +182,8 @@ export async function streamAnalyzeMedia(
   const reader = res.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
+  let receivedDone = false;
+  let receivedToken = false;
   while (true) {
     const { done, value } = await reader.read();
     if (value) buffer += decoder.decode(value, { stream: !done });
@@ -188,14 +194,23 @@ export async function streamAnalyzeMedia(
       if (!line.startsWith('data:')) continue;
       try {
         const ev = JSON.parse(line.slice(5).trim());
-        if (ev.type === 'token' && ev.text) onToken(ev.text);
+        if (ev.type === 'token' && ev.text) {
+          receivedToken = true;
+          onToken(ev.text);
+        }
         if (ev.type === 'viz') onViz(ev);
-        if (ev.type === 'done') onDone(ev);
+        if (ev.type === 'done') {
+          receivedDone = true;
+          onDone(ev);
+        }
       } catch {
         // ignore
       }
     }
     if (done) break;
+  }
+  if (!receivedDone && !receivedToken) {
+    throw new Error('解析通信が途中で切断されました。動画サイズを小さくするか、しばらく待ってから再度お試しください。');
   }
 }
 
