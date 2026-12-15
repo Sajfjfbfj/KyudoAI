@@ -162,29 +162,6 @@ export const VizPanel: React.FC<VizPanelProps> = ({
       : `深層筋連動を強化中 (${deepScore.toFixed(0)})`;
   const personalDelta = postureData.personal_delta || {};
 
-  const kaiDeviations: Record<string, any> | null =
-    postureData.kai_deviations && typeof postureData.kai_deviations === 'object'
-      ? postureData.kai_deviations
-      : null;
-  const deviationFindings: string[] = Array.isArray(kaiDeviations?.findings)
-    ? kaiDeviations!.findings.map((item: unknown) => String(item)).filter(Boolean)
-    : [];
-  const deviationItems: { label: string; value: number; unit: string }[] = [];
-  if (kaiDeviations) {
-    if (typeof kaiDeviations.arrow_tilt_deg === 'number') {
-      deviationItems.push({ label: '矢の傾き', value: kaiDeviations.arrow_tilt_deg, unit: '°' });
-    }
-    if (typeof kaiDeviations.torikake_outward_cm === 'number') {
-      deviationItems.push({ label: '取懸けのズレ', value: kaiDeviations.torikake_outward_cm, unit: ' cm' });
-    }
-    if (typeof kaiDeviations.mete_elbow_z_diff_cm === 'number') {
-      deviationItems.push({ label: '妻手肘の高さ', value: kaiDeviations.mete_elbow_z_diff_cm, unit: ' cm' });
-    }
-    if (typeof kaiDeviations.shoulder_arrow_twist_deg === 'number') {
-      deviationItems.push({ label: '肩線と矢筋のねじれ', value: kaiDeviations.shoulder_arrow_twist_deg, unit: '°' });
-    }
-  }
-
   const kuchiwariStatus = postureData.kuchiwari_alignment?.status;
   const kaiFallback = postureData.kai_fallback === true;
   const engine = String(postureData.pose_engine || '').toLowerCase();
@@ -265,31 +242,6 @@ export const VizPanel: React.FC<VizPanelProps> = ({
               </button>
             ))}
           </div>
-          {kaiDeviations && (
-            <div style={{ margin: '4px 0 12px', border: '1px solid var(--border-hairline)', borderRadius: 10, padding: '10px 12px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline', marginBottom: 8 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 700 }}>基準との数値比較</div>
-                <div style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>推定値のため断定しないで確認</div>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 7, marginBottom: deviationFindings.length ? 8 : 0 }}>
-                {deviationItems.map((item) => (
-                  <div key={item.label} style={{ padding: '7px 8px', borderRadius: 8, background: 'var(--surface-2)' }}>
-                    <div style={{ fontSize: 10, color: 'var(--ink-muted)' }}>{item.label}</div>
-                    <div style={{ fontSize: 12.5, fontWeight: 700 }}>
-                      {signed(item.value)}{item.unit}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {deviationFindings.length > 0 && (
-                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 11.5, lineHeight: 1.65, color: 'var(--ink-secondary)' }}>
-                  {deviationFindings.map((finding) => (
-                    <li key={finding}>{finding}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
           {loading && <div style={{ fontSize: 12, color: 'var(--ink-muted)', padding: '8px 0' }}>骨格・筋活動グラフを作成しています…</div>}
           {error && <div role="alert" style={{ fontSize: 12, color: '#b42318', padding: '8px 0' }}>{error}</div>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12, alignItems: 'center' }}>
