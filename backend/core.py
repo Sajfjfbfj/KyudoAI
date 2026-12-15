@@ -318,12 +318,19 @@ def _write_json_atomically(path: str, payload: Any) -> None:
     os.replace(tmp_path, path)
 
 
+def _legacy_user_safe(username: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9_-]", "", (username or "").strip().lower())
+
+
 def user_data_key(username: str) -> str:
-    uname = (username or "default").strip().lower()
-    if not uname or uname == "default":
+    u = (username or "").strip().lower()
+    if not u or u == "default":
         return "default"
-    safe = re.sub(r"[^a-zA-Z0-9_-]", "_", uname)
-    return safe or "user"
+    safe = _legacy_user_safe(u)
+    if u and safe == u:
+        return safe
+    h = hashlib.sha256(u.encode("utf-8")).hexdigest()[:10]
+    return f"{safe[:24] or 'user'}_{h}"
 
 
 def hash_password(password: str, salt: Optional[str] = None) -> tuple[str, str]:
@@ -405,6 +412,74 @@ def _sb_delete_user_data(username: str, category: str, item_id: str = "") -> boo
     return _sb_request("DELETE", path) is not None
 
 
+_SYNC_LOCK = threading.Lock()
+_SYNC_USER_TIMESTAMPS: dict[str, float] = {}
+
+
+def sync_user_from_supabase(username: str, force: bool = False) -> bool:
+    uname = (username or "").strip().lower()
+    if not uname or uname == "default" or uname.startswith("guest_") or not is_supabase_enabled():
+        return False
+    now = time.time()
+    with _SYNC_LOCK:
+        last = _SYNC_USER_TIMESTAMPS.get(uname, 0.0)
+        if not force and (now - last) < 30.0:
+            return True
+        _SYNC_USER_TIMESTAMPS[uname] = now
+
+    ukey = user_data_key(uname)
+    q = urllib.parse.quote(ukey, safe="")
+    rows = _sb_request("GET", f"yumiqa_user_data?username=eq.{q}&select=*")
+    if not isinstance(rows, list):
+        return False
+
+    hist_dir = get_user_history_dir(uname)
+    mem_path = os.path.join(DATA_DIR, "memories", f"{ukey}.json")
+    set_path = os.path.join(DATA_DIR, "user_settings", f"{ukey}.json")
+    ci_path = os.path.join(DATA_DIR, "custom_instructions", f"{ukey}.json")
+    sb_path = os.path.join(SIDEBAR_DIR, f"{ukey}.json")
+
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        cat = r.get("category", "")
+        iid = r.get("item_id", "")
+        payload = r.get("payload")
+        if payload is None:
+            continue
+        try:
+            if cat == "session" and iid:
+                if not isinstance(payload, dict) or not isinstance(payload.get("messages"), list):
+                    continue
+                spath = os.path.join(hist_dir, f"{iid}.json")
+                local_data = None
+                if os.path.exists(spath):
+                    try:
+                        with open(spath, "r", encoding="utf-8") as fp:
+                            local_data = json.load(fp)
+                    except Exception:
+                        local_data = None
+                if (
+                    isinstance(local_data, dict)
+                    and isinstance(local_data.get("messages"), list)
+                    and len(local_data.get("messages", [])) > len(payload.get("messages", []))
+                    and str(local_data.get("updated_at", "")) >= str(payload.get("updated_at", ""))
+                ):
+                    continue
+                _write_json_atomically(spath, payload)
+            elif cat in ("memory", "memories"):
+                _write_json_atomically(mem_path, payload)
+            elif cat in ("settings", "user_settings"):
+                _write_json_atomically(set_path, payload)
+            elif cat in ("custom_instr", "custom_instructions"):
+                _write_json_atomically(ci_path, payload)
+            elif cat == "sidebar":
+                _write_json_atomically(sb_path, payload)
+        except Exception:
+            continue
+    return True
+
+
 def authenticate_user(username: str, password: str) -> bool:
     uname = (username or "").strip().lower()
     if not uname:
@@ -423,6 +498,7 @@ def authenticate_user(username: str, password: str) -> bool:
                     "restored": bool(sb_user.get("restored", False)),
                 }
                 _save_local_users(lu)
+                sync_user_from_supabase(uname, force=True)
                 return True
             return False
 
@@ -528,6 +604,7 @@ def get_user_history_dir(username: str) -> str:
 
 
 def get_all_sessions(username: str) -> list[dict[str, Any]]:
+    sync_user_from_supabase(username)
     hdir = get_user_history_dir(username)
     sessions = []
     for fname in os.listdir(hdir):
@@ -550,6 +627,7 @@ def get_all_sessions(username: str) -> list[dict[str, Any]]:
 
 
 def load_session_messages(username: str, session_id: str) -> list[dict[str, Any]]:
+    sync_user_from_supabase(username)
     fpath = os.path.join(get_user_history_dir(username), f"{session_id}.json")
     if not os.path.exists(fpath):
         return []
@@ -627,6 +705,7 @@ def delete_all_sessions(username: str) -> None:
 
 
 def load_pins(username: str) -> list[str]:
+    sync_user_from_supabase(username)
     p = os.path.join(SIDEBAR_DIR, f"{user_data_key(username)}.json")
     if not os.path.exists(p):
         return []
@@ -659,6 +738,8 @@ def toggle_pin(username: str, session_id: str, title: str) -> list[str]:
         pins.insert(0, {"label": title, "session_id": session_id})
     data["pins"] = pins
     _write_json_atomically(p, data)
+    if is_supabase_enabled() and not username.startswith("guest_"):
+        _sb_upsert_user_data(username, "sidebar", "default", data)
     return [x["session_id"] for x in pins if isinstance(x, dict) and x.get("session_id")]
 
 
@@ -676,6 +757,7 @@ def _default_user_settings() -> dict[str, Any]:
 
 
 def load_user_settings(username: str) -> dict[str, Any]:
+    sync_user_from_supabase(username)
     p = os.path.join(DATA_DIR, "user_settings", f"{user_data_key(username)}.json")
     base = _default_user_settings()
     if os.path.exists(p):
@@ -695,11 +777,12 @@ def save_user_settings(username: str, updates: dict[str, Any]) -> dict[str, Any]
     p = os.path.join(DATA_DIR, "user_settings", f"{user_data_key(username)}.json")
     _write_json_atomically(p, cur)
     if is_supabase_enabled() and not username.startswith("guest_"):
-        _sb_upsert_user_data(username, "user_settings", "default", cur)
+        _sb_upsert_user_data(username, "settings", "default", cur)
     return cur
 
 
 def load_user_memory(username: str) -> list[str]:
+    sync_user_from_supabase(username)
     p = os.path.join(DATA_DIR, "memories", f"{user_data_key(username)}.json")
     if not os.path.exists(p):
         return []
@@ -843,11 +926,12 @@ def save_user_memory(username: str, notes: list[str]) -> list[str]:
     p = os.path.join(DATA_DIR, "memories", f"{user_data_key(username)}.json")
     _write_json_atomically(p, notes)
     if is_supabase_enabled() and not username.startswith("guest_"):
-        _sb_upsert_user_data(username, "memories", "default", notes)
+        _sb_upsert_user_data(username, "memory", "default", notes)
     return notes
 
 
 def load_custom_instructions(username: str) -> dict[str, str]:
+    sync_user_from_supabase(username)
     p = os.path.join(DATA_DIR, "custom_instructions", f"{user_data_key(username)}.json")
     if not os.path.exists(p):
         return {"profile": "", "response_pref": ""}
@@ -867,7 +951,7 @@ def save_custom_instructions(username: str, profile: str, response_pref: str) ->
     p = os.path.join(DATA_DIR, "custom_instructions", f"{user_data_key(username)}.json")
     _write_json_atomically(p, payload)
     if is_supabase_enabled() and not username.startswith("guest_"):
-        _sb_upsert_user_data(username, "custom_instructions", "default", payload)
+        _sb_upsert_user_data(username, "custom_instr", "default", payload)
     return payload
 
 
