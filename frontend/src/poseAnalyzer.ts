@@ -34,8 +34,6 @@ export interface ClientBioPayload {
   };
   physical_scores: Record<string, number>;
   keyframes_b64: string[];
-  kai_frame_b64?: string;
-  kai_frame_t_sec?: number;
 }
 
 const WASM_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm';
@@ -374,8 +372,6 @@ function buildBioPayload(samples: SampleFrame[], isVideo: boolean): ClientBioPay
       '十文字の伸び合い': baseNobiai,
     },
     keyframes_b64: keyIndices.map((idx) => samples[idx].jpegB64).filter(Boolean),
-    kai_frame_b64: isVideo ? kai.jpegB64 : undefined,
-    kai_frame_t_sec: isVideo ? round1(kai.tSec) : undefined,
   };
 }
 
