@@ -332,10 +332,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
                   if (!fbMsg.trim()) return;
                   try {
                     const res = await sendFeedback(user.token, fbCat, fbMsg, fbContact);
-                    setFbMsg('');
                     if (res.webhook_sent === false) {
-                      setNotice(`保存はされましたが Discord 通知に失敗しました（${res.webhook_detail || '詳細不明'}）`);
+                      const relay = await fetch('/api/discord', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          category: fbCat,
+                          username: user.username,
+                          contact: fbContact,
+                          message: fbMsg,
+                        }),
+                      }).then((r) => r.json()).catch(() => ({ ok: false }));
+                      setFbMsg('');
+                      if (relay.ok) {
+                        setNotice('フィードバックを送信しました。ありがとうございます！');
+                      } else {
+                        setNotice(`保存はされましたが Discord 通知に失敗しました（${relay.detail || res.webhook_detail || '詳細不明'}）`);
+                      }
                     } else {
+                      setFbMsg('');
                       setNotice('フィードバックを送信しました。ありがとうございます！');
                     }
                   } catch (err: any) {
