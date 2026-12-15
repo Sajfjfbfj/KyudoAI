@@ -2218,6 +2218,20 @@ def analyze_media_stream(
                     bio_data["kai_frame_jpeg"] = base64.b64decode(kai_b64)
                 except Exception:
                     pass
+            decoded_segs = []
+            for seg in (bio_data.get("kai_segments") or []):
+                if not isinstance(seg, dict):
+                    continue
+                seg_copy = dict(seg)
+                b64_seg = seg_copy.pop("b64", None)
+                if isinstance(b64_seg, str) and b64_seg:
+                    try:
+                        seg_copy["jpeg"] = base64.b64decode(b64_seg)
+                    except Exception:
+                        pass
+                decoded_segs.append(seg_copy)
+            if decoded_segs:
+                bio_data["kai_segments"] = decoded_segs
         elif local_pose_disabled:
             bio_reason = "disabled_by_env"
         elif kb is None:
