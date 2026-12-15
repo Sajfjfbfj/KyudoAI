@@ -957,7 +957,7 @@ def save_custom_instructions(username: str, profile: str, response_pref: str) ->
 
 def _notify_feedback_webhook(category: str, username: str, created_at: str, contact: str, message: str) -> None:
     """FEEDBACK_WEBHOOK_URL（Discord / Slack の Incoming Webhook）へ通知する。失敗しても送信自体は成功扱い。"""
-    url = get_secret("FEEDBACK_WEBHOOK_URL", "https://discord.com/api/webhooks/1580828246704922654/PZFxEDekj4WHlJTInVV65inMKU82-aFB8vf8ho_cSJDto-fG-7dJUO7qkXOF2uOK8yE1")
+    url = get_secret("FEEDBACK_WEBHOOK_URL")
     if not url.startswith("https://"):
         return
     lines = [f"📮 YUMIQA 新しいフィードバック [{category}]", f"{created_at} / ユーザー: {username}"]
