@@ -969,23 +969,38 @@ def _notify_feedback_webhook(category: str, username: str, created_at: str, cont
     lines.append(message.strip())
     text = "\n".join(lines)[:1900]
     payload = {"text": text} if "slack.com" in url else {"content": text}
-    try:
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "User-Agent": "Mozilla/5.0 (compatible; DiscordBot/2.0; +https://discordapp.com)",
-            },
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=8) as resp:  # nosec B310 – https:// のみ
-            resp.read()
-            return True, f"HTTP {resp.status}"
-    except Exception as exc:
-        detail = f"{type(exc).__name__}: {exc}"
-        print(f"[feedback webhook failed] {detail}", flush=True)
-        return False, detail
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    }
+    last_detail = ""
+    for attempt in range(2):
+        try:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:  # nosec B310 – https:// のみ
+                resp.read()
+                return True, f"HTTP {resp.status}"
+        except urllib.error.HTTPError as exc:
+            last_detail = f"HTTPError: {exc}"
+            if exc.code == 429 and attempt == 0:
+                retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                try:
+                    wait_sec = min(4.0, max(1.0, float(retry_after))) if retry_after else 2.0
+                except ValueError:
+                    wait_sec = 2.0
+                time.sleep(wait_sec)
+                continue
+            break
+        except Exception as exc:
+            last_detail = f"{type(exc).__name__}: {exc}"
+            break
+    print(f"[feedback webhook failed] {last_detail}", flush=True)
+    return False, last_detail
 
 
 def submit_user_feedback(username: str, category: str, message: str, contact: str = "") -> dict[str, Any]:
@@ -1000,6 +1015,20 @@ def submit_user_feedback(username: str, category: str, message: str, contact: st
             f.write(entry)
     except OSError as exc:
         print(f"[feedback file write failed] {exc}", flush=True)
+    if is_supabase_enabled():
+        _sb_upsert_user_data(
+            username,
+            "user_feedback",
+            f"fb_{int(time.time() * 1000)}",
+            {
+                "category": category,
+                "username": username,
+                "contact": contact,
+                "message": message.strip(),
+                "created_at": created_at,
+            },
+            created_at,
+        )
     result_box: list[tuple[bool, str]] = []
 
     def _run() -> None:
