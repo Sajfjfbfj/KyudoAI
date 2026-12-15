@@ -39,3 +39,7 @@ data/user_biomech/
 sidebar_items/
 logs-*.txt
 logs/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
