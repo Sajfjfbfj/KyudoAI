@@ -971,7 +971,10 @@ def _notify_feedback_webhook(category: str, username: str, created_at: str, cont
         req = urllib.request.Request(
             url,
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers={"Content-Type": "application/json", "User-Agent": "YUMIQA-Feedback/1.0"},
+            headers={
+                "Content-Type": "application/json",
+                "User-Agent": "Mozilla/5.0 (compatible; DiscordBot/2.0; +https://discordapp.com)",
+            },
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=8) as resp:  # nosec B310 – https:// のみ
@@ -993,11 +996,13 @@ def submit_user_feedback(username: str, category: str, message: str, contact: st
     except OSError as exc:
         print(f"[feedback file write failed] {exc}", flush=True)
     # 通知は別スレッドで送り、フィードバック送信の応答を遅らせない
-    threading.Thread(
+    t = threading.Thread(
         target=_notify_feedback_webhook,
         args=(category, username, created_at, contact, message),
         daemon=True,
-    ).start()
+    )
+    t.start()
+    t.join(timeout=4.0)
     return {"ok": True, "created_at": created_at}
 
 
