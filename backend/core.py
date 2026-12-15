@@ -376,8 +376,10 @@ def _sb_upsert_user(username: str, user_obj: dict) -> bool:
 def _sb_upsert_user_data(username: str, category: str, item_id: str, payload: Any, updated_at: str = "") -> bool:
     if not is_supabase_enabled():
         return False
+    ukey = user_data_key(username)
     row = {
-        "username": user_data_key(username),
+        "data_key": f"{ukey}:{category}:{item_id}",
+        "username": ukey,
         "category": category,
         "item_id": item_id,
         "payload": payload,
@@ -385,7 +387,7 @@ def _sb_upsert_user_data(username: str, category: str, item_id: str, payload: An
     }
     res = _sb_request(
         "POST",
-        "yumiqa_user_data?on_conflict=username,category,item_id",
+        "yumiqa_user_data?on_conflict=data_key",
         body=[row],
         extra_headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
     )
