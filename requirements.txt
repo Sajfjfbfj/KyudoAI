@@ -1,4 +1,7 @@
 streamlit>=1.68.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.12
 google-genai>=2.22.0,<3.0.0
 plotly>=5.0.0,<7.0.0
 mediapipe>=0.10.14

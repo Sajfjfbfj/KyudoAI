@@ -1,5 +1,11 @@
 import { AuthUser, CharacterInfo, ChatMessage, SessionSummary, UserSettings } from './types';
 
+export const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '');
+
+export function backendUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
+
 function authHeaders(token: string): Record<string, string> {
   return {
     Authorization: `Bearer ${token}`,
@@ -8,12 +14,12 @@ function authHeaders(token: string): Record<string, string> {
 }
 
 export async function fetchHealth(): Promise<{ ok: boolean; characters: CharacterInfo[] }> {
-  const res = await fetch('/api/health');
+  const res = await fetch(backendUrl('/api/health'));
   return res.json();
 }
 
 export async function login(username: string, password: string): Promise<AuthUser> {
-  const res = await fetch('/api/auth/login', {
+  const res = await fetch(backendUrl('/api/auth/login'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password }),
@@ -24,7 +30,7 @@ export async function login(username: string, password: string): Promise<AuthUse
 }
 
 export async function register(username: string, password: string, display_name: string): Promise<AuthUser> {
-  const res = await fetch('/api/auth/register', {
+  const res = await fetch(backendUrl('/api/auth/register'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password, display_name }),
@@ -35,14 +41,14 @@ export async function register(username: string, password: string, display_name:
 }
 
 export async function guestLogin(): Promise<AuthUser> {
-  const res = await fetch('/api/auth/guest', { method: 'POST' });
+  const res = await fetch(backendUrl('/api/auth/guest'), { method: 'POST' });
   const data = await res.json();
   if (!res.ok) throw new Error(data.detail || 'ゲストログインに失敗しました');
   return data;
 }
 
 export async function verifyToken(token: string): Promise<Omit<AuthUser, 'token'>> {
-  const res = await fetch('/api/auth/verify', {
+  const res = await fetch(backendUrl('/api/auth/verify'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token }),
@@ -53,20 +59,20 @@ export async function verifyToken(token: string): Promise<Omit<AuthUser, 'token'
 }
 
 export async function fetchSessions(token: string): Promise<{ sessions: SessionSummary[]; pins: string[] }> {
-  const res = await fetch('/api/sessions', { headers: authHeaders(token) });
+  const res = await fetch(backendUrl('/api/sessions'), { headers: authHeaders(token) });
   if (!res.ok) throw new Error('履歴の取得に失敗しました');
   return res.json();
 }
 
 export async function fetchSessionMessages(token: string, sessionId: string): Promise<ChatMessage[]> {
-  const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { headers: authHeaders(token) });
+  const res = await fetch(backendUrl(`/api/sessions/${encodeURIComponent(sessionId)}`), { headers: authHeaders(token) });
   if (!res.ok) return [];
   const data = await res.json();
   return data.messages || [];
 }
 
 export async function renameSession(token: string, sessionId: string, title: string): Promise<void> {
-  await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+  await fetch(backendUrl(`/api/sessions/${encodeURIComponent(sessionId)}`), {
     method: 'PATCH',
     headers: authHeaders(token),
     body: JSON.stringify({ title }),
@@ -74,18 +80,18 @@ export async function renameSession(token: string, sessionId: string, title: str
 }
 
 export async function deleteSession(token: string, sessionId: string): Promise<void> {
-  await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+  await fetch(backendUrl(`/api/sessions/${encodeURIComponent(sessionId)}`), {
     method: 'DELETE',
     headers: authHeaders(token),
   });
 }
 
 export async function deleteAllSessions(token: string): Promise<void> {
-  await fetch('/api/sessions', { method: 'DELETE', headers: authHeaders(token) });
+  await fetch(backendUrl('/api/sessions'), { method: 'DELETE', headers: authHeaders(token) });
 }
 
 export async function togglePin(token: string, sessionId: string, title: string): Promise<string[]> {
-  const res = await fetch('/api/pins/toggle', {
+  const res = await fetch(backendUrl('/api/pins/toggle'), {
     method: 'POST',
     headers: authHeaders(token),
     body: JSON.stringify({ session_id: sessionId, title }),
@@ -103,7 +109,7 @@ export async function streamChat(
   onToken: (text: string) => void,
   onDone: (payload: { session?: SessionSummary; log_id?: string }) => void,
 ): Promise<void> {
-  const res = await fetch('/api/chat/stream', {
+  const res = await fetch(backendUrl('/api/chat/stream'), {
     method: 'POST',
     headers: authHeaders(token),
     body: JSON.stringify({ session_id: sessionId, message, char_name: charName, is_regenerate: isRegenerate }),
@@ -160,7 +166,7 @@ export async function streamAnalyzeMedia(
   form.append('char_name', charName);
   form.append('note', note);
   files.forEach((file) => form.append('files', file));
-  const res = await fetch('/api/analyze/stream', {
+  const res = await fetch(backendUrl('/api/analyze/stream'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
     body: form,
@@ -199,7 +205,7 @@ export async function fetchPlotlyCharts(
   postureData: Record<string, any>,
   viewMode: string,
 ): Promise<{ radar: { data: unknown[]; layout: Record<string, unknown> }; skeleton: { data: unknown[]; layout: Record<string, unknown> } }> {
-  const res = await fetch('/api/viz/plotly', {
+  const res = await fetch(backendUrl('/api/viz/plotly'), {
     method: 'POST',
     headers: authHeaders(token),
     body: JSON.stringify({
@@ -222,12 +228,12 @@ export async function fetchSettings(token: string): Promise<{
   supabase_enabled: boolean;
   is_guest: boolean;
 }> {
-  const res = await fetch('/api/settings', { headers: authHeaders(token) });
+  const res = await fetch(backendUrl('/api/settings'), { headers: authHeaders(token) });
   return res.json();
 }
 
 export async function updateSettings(token: string, updates: Partial<UserSettings>): Promise<UserSettings> {
-  const res = await fetch('/api/settings', {
+  const res = await fetch(backendUrl('/api/settings'), {
     method: 'PATCH',
     headers: authHeaders(token),
     body: JSON.stringify({ updates }),
@@ -237,7 +243,7 @@ export async function updateSettings(token: string, updates: Partial<UserSetting
 }
 
 export async function updateMemory(token: string, notes: string[]): Promise<string[]> {
-  const res = await fetch('/api/memory', {
+  const res = await fetch(backendUrl('/api/memory'), {
     method: 'PUT',
     headers: authHeaders(token),
     body: JSON.stringify({ notes }),
@@ -247,7 +253,7 @@ export async function updateMemory(token: string, notes: string[]): Promise<stri
 }
 
 export async function updateCustomInstructions(token: string, profile: string, response_pref: string): Promise<void> {
-  await fetch('/api/custom-instructions', {
+  await fetch(backendUrl('/api/custom-instructions'), {
     method: 'PUT',
     headers: authHeaders(token),
     body: JSON.stringify({ profile, response_pref }),
@@ -255,7 +261,7 @@ export async function updateCustomInstructions(token: string, profile: string, r
 }
 
 export async function changePassword(token: string, new_password: string): Promise<string> {
-  const res = await fetch('/api/auth/password', {
+  const res = await fetch(backendUrl('/api/auth/password'), {
     method: 'POST',
     headers: authHeaders(token),
     body: JSON.stringify({ new_password }),
@@ -266,7 +272,7 @@ export async function changePassword(token: string, new_password: string): Promi
 }
 
 export async function sendFeedback(token: string, category: string, message: string, contact: string): Promise<void> {
-  await fetch('/api/feedback', {
+  await fetch(backendUrl('/api/feedback'), {
     method: 'POST',
     headers: authHeaders(token),
     body: JSON.stringify({ category, message, contact }),

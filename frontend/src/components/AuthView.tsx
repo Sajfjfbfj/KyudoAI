@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { guestLogin, login, register } from '../api';
+import { backendUrl, guestLogin, login, register } from '../api';
 import { AuthUser } from '../types';
 import { LEGAL_UPDATED, PRIVACY_SECTIONS, TERMS_SECTIONS } from '../legal';
 
@@ -218,7 +218,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ theme, onThemeChange, onSucc
         <button type="button" className="link-btn" style={{ fontWeight: 400, color: 'var(--ink-muted)', textDecoration: 'none' }} onClick={() => setModalKind('privacy')}>
           プライバシーポリシー
         </button>
-        <a href="/static/YUMIQA.apk" download="YUMIQA.apk" style={{ fontSize: 12.5, color: 'var(--ink-muted)', textDecoration: 'none' }}>
+        <a href={backendUrl('/static/YUMIQA.apk')} download="YUMIQA.apk" style={{ fontSize: 12.5, color: 'var(--ink-muted)', textDecoration: 'none' }}>
           Androidアプリ(APK)
         </a>
       </footer>

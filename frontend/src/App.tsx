@@ -19,6 +19,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  backendUrl,
   deleteSession,
   fetchHealth,
   fetchSessionMessages,
@@ -518,7 +519,7 @@ export function App() {
             {helpOpen && (
               <div className="popover-menu" style={{ top: 38, right: 0, minWidth: 190 }}>
                 <button type="button" className="menu-item" onClick={() => { setView('settings'); setHelpOpen(false); }}>設定を開く</button>
-                <a className="menu-item" href="/static/YUMIQA.apk" download="YUMIQA.apk" style={{ textDecoration: 'none' }}>Androidアプリ(APK)</a>
+                <a className="menu-item" href={backendUrl('/static/YUMIQA.apk')} download="YUMIQA.apk" style={{ textDecoration: 'none' }}>Androidアプリ(APK)</a>
               </div>
             )}
           </div>
@@ -553,7 +554,7 @@ export function App() {
                   <div key={idx} className="msg-assistant">
                     <img
                       className="msg-avatar"
-                      src={`/assets/${characters.find((c) => c.name === m.char)?.avatar_file || charMeta?.avatar_file || 'avatar_master.jpg'}`}
+                      src={backendUrl(`/assets/${characters.find((c) => c.name === m.char)?.avatar_file || charMeta?.avatar_file || 'avatar_master.jpg'}`)}
                       alt=""
                     />
                     <div className="msg-body">
