@@ -753,14 +753,19 @@ export function App() {
           <div className="composer-inner">
             <div className="composer-card">
               {pendingFiles.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-                  {pendingFiles.map((file, index) => (
-                    <div key={`${file.name}-${index}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '4px 10px', borderRadius: 8, background: 'var(--surface-1)', fontSize: 12 }}>
-                      <span>📎 {file.name}</span>
-                      <button type="button" className="icon-btn" style={{ width: 20, height: 20 }} onClick={() => setPendingFiles((prev) => prev.filter((_, fileIndex) => fileIndex !== index))}>✕</button>
-                    </div>
-                  ))}
-                </div>
+                <>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                    {pendingFiles.map((file, index) => (
+                      <div key={`${file.name}-${index}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '4px 10px', borderRadius: 8, background: 'var(--surface-1)', fontSize: 12 }}>
+                        <span>📎 {file.name}</span>
+                        <button type="button" className="icon-btn" style={{ width: 20, height: 20 }} onClick={() => setPendingFiles((prev) => prev.filter((_, fileIndex) => fileIndex !== index))}>✕</button>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginBottom: 8 }}>
+                    💡 動画解析の注意：射手の全身が<strong>正面</strong>から大きく映る撮影だと、より正確に解析しやすくなります。
+                  </div>
+                </>
               )}
               {attachmentNotice && (
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>{attachmentNotice}</div>
@@ -849,7 +854,7 @@ export function App() {
                 </div>
               </div>
             </div>
-            <div className="composer-hint">YUMIQAの助言は稽古の参考情報です。道場の先生・師範のご指導もあわせてご確認ください。</div>
+            <div className="composer-hint">YUMIQAの助言は稽古の参考情報です。道場の先生・師範のご指導もあわせてご確認ください。（動画解析は正面からの撮影が最も解析しやすくなります）</div>
           </div>
         </div>
       </div>
