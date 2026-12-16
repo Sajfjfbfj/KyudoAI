@@ -38,11 +38,13 @@ import { AuthView } from './components/AuthView';
 import { SettingsView } from './components/SettingsView';
 import { VizPanel } from './components/VizPanel';
 import { analyzeMediaInBrowser } from './poseAnalyzer';
+import { OnboardingTour } from './components/OnboardingTour';
 import { AuthUser, CharacterInfo, ChatMessage, SessionSummary, UserSettings } from './types';
 
 const TOKEN_KEY = 'yumiqa_spa_token';
 const SAVED_TOKEN_KEY = 'yumiqa_spa_saved_token';
 const SAVED_USER_KEY = 'yumiqa_spa_saved_user';
+const TOUR_DONE_PREFIX = 'yumiqa_onboarding_done_v1_';
 
 const QUICK_CHIPS = [
   { label: '💡 早気の改善', prompt: '早気（会が保てずすぐに離れてしまう）の根本的な原因と、道場で試せる改善ドリルを教えてください。' },
@@ -67,6 +69,7 @@ export function App() {
   const [pzNotice, setPzNotice] = useState('');
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installDismissed, setInstallDismissed] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
 
   const handleInstallApp = async () => {
     if (!installPrompt) return;
@@ -188,7 +191,7 @@ export function App() {
       .finally(() => setBooting(false));
   }, []);
 
-  // ログイン後にセッション一覧を取得
+  // ログイン後にセッション一覧を取得＆初回ログイン時のみ機能ガイドを表示
   useEffect(() => {
     if (!user) return;
     fetchSessions(user.token)
@@ -197,7 +200,22 @@ export function App() {
         setPins(res.pins || []);
       })
       .catch(() => {});
+
+    const tourKey = `${TOUR_DONE_PREFIX}${user.username || 'user'}`;
+    if (!localStorage.getItem(tourKey)) {
+      if (window.innerWidth <= 768) {
+        setSidebarOpen(false);
+      }
+      setTourOpen(true);
+    }
   }, [user]);
+
+  const finishTour = () => {
+    if (user) {
+      localStorage.setItem(`${TOUR_DONE_PREFIX}${user.username || 'user'}`, '1');
+    }
+    setTourOpen(false);
+  };
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -583,7 +601,7 @@ export function App() {
         <header className="topbar">
           <div className="topbar-left">
             {!sidebarOpen && (
-              <button type="button" className="icon-btn" onClick={() => setSidebarOpen(true)} title="メニューを開く">
+              <button type="button" className="icon-btn" data-tour="menu-btn" onClick={() => setSidebarOpen(true)} title="メニューを開く">
                 <PanelLeft size={16} />
               </button>
             )}
@@ -632,6 +650,7 @@ export function App() {
                   </button>
                 )}
                 <button type="button" className="menu-item" onClick={() => { setHelpOpen(false); void openPersonalizeModal(); }}>パーソナライズ</button>
+                <button type="button" className="menu-item" onClick={() => { setHelpOpen(false); if (window.innerWidth <= 768) setSidebarOpen(false); setTourOpen(true); }}>📖 使い方ガイド</button>
                 <button type="button" className="menu-item" onClick={() => { setView('settings'); setHelpOpen(false); }}>設定を開く</button>
               </div>
             )}
@@ -768,7 +787,7 @@ export function App() {
 
         <div className="composer-dock">
           <div className="composer-inner">
-            <div className="composer-card">
+            <div className="composer-card" data-tour="composer">
               {pendingFiles.length > 0 && (
                 <>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
@@ -818,6 +837,7 @@ export function App() {
                   <button
                     type="button"
                     className="attach-btn"
+                    data-tour="attach-btn"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={user.is_guest}
                     title={user.is_guest ? 'ファイル添付はログイン後に利用できます' : '動画・写真を最大2件添付できます'}
@@ -828,6 +848,7 @@ export function App() {
                   <button
                     type="button"
                     className="attach-btn"
+                    data-tour="personalize-btn"
                     onClick={() => void openPersonalizeModal()}
                     disabled={user.is_guest}
                     title={user.is_guest ? 'パーソナライズはログイン後に利用できます' : 'チャット画面からパーソナライズを設定'}
@@ -838,7 +859,7 @@ export function App() {
                 </div>
 
                 <div className="composer-right" data-popover-root>
-                  <button type="button" className="persona-btn" onClick={() => setBottomCharOpen(!bottomCharOpen)}>
+                  <button type="button" className="persona-btn" data-tour="char-btn" onClick={() => setBottomCharOpen(!bottomCharOpen)}>
                     <span>{charMeta?.icon} {shortChar}</span>
                     <ChevronDown size={13} />
                   </button>
@@ -958,6 +979,8 @@ export function App() {
           </div>
         </div>
       )}
+
+      <OnboardingTour open={tourOpen} onFinish={finishTour} />
     </div>
   );
 }
