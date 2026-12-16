@@ -62,6 +62,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
 
   return (
     <div className="app-shell">
+      {sidebarOpen && <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
       <aside className={`sidebar ${sidebarOpen ? '' : 'collapsed'}`}>
         <div className="sb-header">
           <div className="sb-brand">YUMIQA chat</div>

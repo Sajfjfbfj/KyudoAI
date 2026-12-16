@@ -143,6 +143,22 @@ export function App() {
     return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
   }, []);
 
+  // ポップオーバーメニューの外側タップで閉じる
+  useEffect(() => {
+    if (!topCharOpen && !bottomCharOpen && !accountOpen && !helpOpen && sessionMenuId === null) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-popover-root]')) return;
+      setTopCharOpen(false);
+      setBottomCharOpen(false);
+      setAccountOpen(false);
+      setHelpOpen(false);
+      setSessionMenuId(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [topCharOpen, bottomCharOpen, accountOpen, helpOpen, sessionMenuId]);
+
   // 初期ブート（キャラクター取得＋既存トークン復元）
   useEffect(() => {
     fetchHealth()
@@ -452,6 +468,7 @@ export function App() {
 
   return (
     <div className="app-shell">
+      {sidebarOpen && <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
       <aside className={`sidebar ${sidebarOpen ? '' : 'collapsed'}`}>
         <div className="sb-header">
           <div className="sb-brand">YUMIQA chat</div>
@@ -486,7 +503,7 @@ export function App() {
 
           <div className="sb-group-label">最近のチャット</div>
           {filteredSessions.map((s) => (
-            <div key={s.id} className={`sb-item ${s.id === currentSessionId ? 'active' : ''}`}>
+            <div key={s.id} className={`sb-item ${s.id === currentSessionId ? 'active' : ''}`} data-popover-root>
               <span className="sb-item-title" onClick={() => openSession(s.id)}>{s.title}</span>
               <button
                 type="button"
@@ -541,7 +558,7 @@ export function App() {
           ))}
         </div>
 
-        <div className="sb-footer">
+        <div className="sb-footer" data-popover-root>
           {accountOpen && (
             <div className="popover-menu" style={{ bottom: 54, left: 0, width: '100%' }}>
               <button type="button" className="menu-item" onClick={() => { setView('settings'); setAccountOpen(false); }}>
@@ -570,7 +587,7 @@ export function App() {
                 <PanelLeft size={16} />
               </button>
             )}
-            <div className="model-pill">
+            <div className="model-pill" data-popover-root>
               <button type="button" className="model-pill-btn" onClick={() => setTopCharOpen(!topCharOpen)}>
                 <span>YUMIQA · {shortChar}</span>
                 <ChevronDown size={14} color="var(--ink-muted)" />
@@ -599,7 +616,7 @@ export function App() {
             </div>
           </div>
 
-          <div style={{ position: 'relative' }}>
+          <div style={{ position: 'relative' }} data-popover-root>
             <button type="button" className="icon-btn" onClick={() => setHelpOpen(!helpOpen)} title="ヘルプ">
               <HelpCircle size={17} />
             </button>
@@ -820,7 +837,7 @@ export function App() {
                   </button>
                 </div>
 
-                <div className="composer-right">
+                <div className="composer-right" data-popover-root>
                   <button type="button" className="persona-btn" onClick={() => setBottomCharOpen(!bottomCharOpen)}>
                     <span>{charMeta?.icon} {shortChar}</span>
                     <ChevronDown size={13} />
