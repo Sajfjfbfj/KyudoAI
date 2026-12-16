@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, PanelLeft, Search, Shield, Sliders, Sun, Sparkles, Database, MessageSquare, User, LogOut } from 'lucide-react';
+import { ArrowLeft, PanelLeft, Search, Shield, Sliders, Sun, Sparkles, Database, MessageSquare, User, LogOut, FileText } from 'lucide-react';
 import { changePassword, deleteAllSessions, fetchSettings, sendFeedback, updateCustomInstructions, updateMemory, updateSettings } from '../api';
+import { LEGAL_UPDATED, PRIVACY_SECTIONS, TERMS_SECTIONS } from '../legal';
 import { AuthUser, UserSettings } from '../types';
 
 interface SettingsViewProps {
@@ -58,6 +59,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
     { key: 'personalize', label: 'パーソナライズ', group: 'アプリ', icon: <Sparkles size={16} /> },
     { key: 'data', label: 'データコントロール', group: 'データ', icon: <Database size={16} /> },
     { key: 'feedback', label: 'フィードバック・ご要望', group: 'サポート', icon: <MessageSquare size={16} /> },
+    { key: 'terms', label: '利用規約', group: 'サポート', icon: <FileText size={16} /> },
+    { key: 'privacy', label: 'プライバシーポリシー', group: 'サポート', icon: <FileText size={16} /> },
   ].filter((it) => !query.trim() || it.label.toLowerCase().includes(query.toLowerCase()));
 
   return (
@@ -361,6 +364,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
               >
                 開発者へ送信する
               </button>
+            </>
+          )}
+
+          {(section === 'terms' || section === 'privacy') && (
+            <>
+              <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 4px' }}>
+                {section === 'terms' ? '利用規約' : 'プライバシーポリシー'}
+              </h1>
+              <p style={{ fontSize: 12.5, color: 'var(--ink-muted)', margin: '0 0 20px' }}>
+                最終更新日：{LEGAL_UPDATED}
+              </p>
+              <div style={{ fontSize: 13.5, lineHeight: 1.8, color: 'var(--ink-secondary)' }}>
+                {(section === 'terms' ? TERMS_SECTIONS : PRIVACY_SECTIONS).map((sec) => (
+                  <section key={sec.heading} style={{ marginBottom: 18 }}>
+                    <h2 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 600, color: 'var(--ink-primary)' }}>
+                      {sec.heading}
+                    </h2>
+                    {sec.body.map((paragraph, i) => (
+                      <p key={i} style={{ margin: '0 0 6px' }}>{paragraph}</p>
+                    ))}
+                  </section>
+                ))}
+              </div>
             </>
           )}
         </div>
