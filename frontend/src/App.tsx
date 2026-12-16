@@ -66,6 +66,15 @@ export function App() {
   const [pzSaving, setPzSaving] = useState(false);
   const [pzNotice, setPzNotice] = useState('');
   const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [installDismissed, setInstallDismissed] = useState(false);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    setHelpOpen(false);
+    installPrompt.prompt();
+    await installPrompt.userChoice?.catch(() => {});
+    setInstallPrompt(null);
+  };
   const [characters, setCharacters] = useState<CharacterInfo[]>([]);
   const [selectedChar, setSelectedChar] = useState('師範（無幻先生）');
 
@@ -600,23 +609,53 @@ export function App() {
                   <button
                     type="button"
                     className="menu-item"
-                    onClick={async () => {
-                      setHelpOpen(false);
-                      installPrompt.prompt();
-                      await installPrompt.userChoice?.catch(() => {});
-                      setInstallPrompt(null);
-                    }}
+                    onClick={() => void handleInstallApp()}
                   >
-                    📲 アプリをインストール
+                    📲 ホーム画面に追加
                   </button>
                 )}
                 <button type="button" className="menu-item" onClick={() => { setHelpOpen(false); void openPersonalizeModal(); }}>パーソナライズ</button>
                 <button type="button" className="menu-item" onClick={() => { setView('settings'); setHelpOpen(false); }}>設定を開く</button>
-                <a className="menu-item" href={backendUrl('/static/YUMIQA.apk')} download="YUMIQA.apk" style={{ textDecoration: 'none' }}>Androidアプリ(APK)</a>
               </div>
             )}
           </div>
         </header>
+
+        {installPrompt && !installDismissed && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              padding: '8px 14px',
+              background: 'var(--bg-subtle, rgba(16, 29, 53, 0.08))',
+              borderBottom: '1px solid var(--border-subtle, rgba(128, 128, 128, 0.2))',
+              fontSize: 13,
+            }}
+          >
+            <span>📲 ホーム画面に追加してWebアプリとして使えます</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ padding: '4px 10px', fontSize: 12, height: 'auto' }}
+                onClick={() => void handleInstallApp()}
+              >
+                追加
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="閉じる"
+                onClick={() => setInstallDismissed(true)}
+                style={{ width: 24, height: 24, fontSize: 14 }}
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="chat-scroll" ref={scrollRef}>
           {messages.length === 0 ? (
