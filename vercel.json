@@ -1,0 +1,13 @@
+{
+  "headers": [
+    {
+      "source": "/app/static/sw.js",
+      "headers": [
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/"
+        }
+      ]
+    }
+  ]
+}

@@ -387,11 +387,22 @@ st.html("""
         window.addEventListener('resize', updateDeviceSafeArea);
         window.addEventListener('orientationchange', updateDeviceSafeArea);
 
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register(appStaticUrl + 'sw.js?v=6').catch(function(e) {
-                console.warn('YUMIQA service worker registration failed:', e);
-            });
-        }
+// YUMIQA Service Workerをアプリ本体のページに登録
+var pWin = window.parent;
+
+if ('serviceWorker' in pWin.navigator) {
+    var swUrl = new URL('sw.js?v=7', appStaticUrl).href;
+    var swScope = new URL('/', pWin.location.origin).href;
+
+    pWin.navigator.serviceWorker.register(swUrl, {
+        scope: swScope
+    }).then(function(registration) {
+        console.log('YUMIQA Service Worker registered:', registration.scope);
+    }).catch(function(e) {
+        console.warn('YUMIQA Service Worker registration failed:', e);
+    });
+}
+
     }
     setupPWA();
     setTimeout(setupPWA, 300);
