@@ -372,9 +372,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
               <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 4px' }}>
                 {section === 'terms' ? '利用規約' : 'プライバシーポリシー'}
               </h1>
-              <p style={{ fontSize: 12.5, color: 'var(--ink-muted)', margin: '0 0 20px' }}>
+              <p style={{ fontSize: 12.5, color: 'var(--ink-muted)', margin: '0 0 16px' }}>
                 最終更新日：{LEGAL_UPDATED}
               </p>
+              <div className="age-notice-banner" role="note">
+                <div className="age-notice-title">⚠️ 18歳以上限定（18歳未満は利用できません）</div>
+                <div className="age-notice-body">
+                  本サービスは Google Gemini API を利用しているため、Google の Gemini API 追加利用規約に基づき 18歳未満の方はご利用いただけません。
+                </div>
+              </div>
               <div style={{ fontSize: 13.5, lineHeight: 1.8, color: 'var(--ink-secondary)' }}>
                 {(section === 'terms' ? TERMS_SECTIONS : PRIVACY_SECTIONS).map((sec) => (
                   <section key={sec.heading} style={{ marginBottom: 18 }}>

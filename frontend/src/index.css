@@ -707,6 +707,26 @@ select {
   overscroll-behavior: contain;
 }
 
+.age-notice-banner {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--accent-red-soft);
+  border: 1.5px solid var(--accent-red);
+  margin-bottom: 14px;
+  text-align: left;
+}
+.age-notice-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-red);
+  margin-bottom: 3px;
+}
+.age-notice-body {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-primary);
+}
+
 .sidebar-backdrop {
   display: none;
 }

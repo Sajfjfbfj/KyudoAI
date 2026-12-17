@@ -125,6 +125,13 @@ export const AuthView: React.FC<AuthViewProps> = ({ theme, onThemeChange, onSucc
           {isLogin ? 'ログインして、会話の続きをはじめましょう。' : 'アカウントを作成して、会話をはじめましょう。'}
         </p>
 
+        <div className="age-notice-banner" role="note">
+          <div className="age-notice-title">⚠️ 18歳以上限定（18歳未満は利用できません）</div>
+          <div className="age-notice-body">
+            本サービスは Google Gemini API を利用しているため、Google の利用規約に基づき 18歳未満の方（アカウント登録・ゲスト利用を含む）はご利用いただけません。
+          </div>
+        </div>
+
         {error && (
           <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--accent-red-soft)', color: 'var(--accent-red)', fontSize: 13, marginBottom: 14 }}>
             {error}
@@ -190,7 +197,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ theme, onThemeChange, onSucc
                 disabled={!(readTerms && readPrivacy)}
                 onChange={(e) => setAgreeLegal(e.target.checked)}
               />
-              利用規約とプライバシーポリシーに同意します。
+              私は18歳以上であり、利用規約とプライバシーポリシーに同意します。
             </label>
 
             <button type="submit" className="btn-primary" disabled={loading || !(readTerms && readPrivacy && agreeLegal)}>
@@ -232,6 +239,12 @@ export const AuthView: React.FC<AuthViewProps> = ({ theme, onThemeChange, onSucc
             <h3 id="legal-modal-title" style={{ margin: '0 0 10px' }}>{modalKind === 'terms' ? '利用規約' : 'プライバシーポリシー'}</h3>
             <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginBottom: 8 }}>最終更新日：{LEGAL_UPDATED}</div>
             <div className="legal-modal-content" style={{ flex: 1, minHeight: 0, overflowY: 'auto', fontSize: 13, lineHeight: 1.75, color: 'var(--ink-secondary)', marginBottom: 16 }}>
+              <div className="age-notice-banner" role="note">
+                <div className="age-notice-title">⚠️ 18歳以上限定（18歳未満は利用できません）</div>
+                <div className="age-notice-body">
+                  本サービスは Google Gemini API を利用しているため、Google の Gemini API 追加利用規約に基づき 18歳未満の方はご利用いただけません。
+                </div>
+              </div>
               {(modalKind === 'terms' ? TERMS_SECTIONS : PRIVACY_SECTIONS).map((section) => (
                 <section key={section.heading} style={{ marginBottom: 14 }}>
                   <h4 style={{ margin: '0 0 4px', fontSize: 13.5, color: 'var(--ink-primary)' }}>{section.heading}</h4>

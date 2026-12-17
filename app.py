@@ -3417,7 +3417,12 @@ LOCAL_RESPONSES = {
 
 # ==================== 利用規約・プライバシーポリシー（YUMIQA専用） ====================
 TERMS_OF_SERVICE_MD = """
-**最終改定日：2026年12月11日**
+**最終改定日：2026年12月17日**
+
+<div style="padding: 12px 14px; border-radius: 10px; background: rgba(201, 59, 59, 0.10); border: 1.5px solid #C93B3B; margin: 8px 0 14px;">
+  <div style="font-weight: 700; color: #C93B3B; margin-bottom: 4px;">⚠️ 18歳以上限定（18歳未満は利用できません）</div>
+  <div style="font-size: 0.92em; line-height: 1.6;">本サービスは Google Gemini API を利用しているため、Google の Gemini API 追加利用規約に基づき、18歳未満の方（アカウント登録・ゲスト利用を含む）はご利用いただけません。</div>
+</div>
 
 本利用規約（以下「本規約」といいます）は、弓道AI「YUMIQA」（以下「本サービス」といいます）の利用条件を定めるものです。本サービスを利用（ログイン、新規登録、またはゲスト利用を含みます）することにより、利用者は本規約に同意したものとみなします。
 
@@ -3430,6 +3435,7 @@ TERMS_OF_SERVICE_MD = """
 1. 利用者は、自己の責任においてログインID・パスワードを適切に管理するものとします。
 2. ゲスト利用にはチャット回数制限等の機能制限があります。
 3. 不正アクセスや連続ログイン失敗が検知された場合、セキュリティ保護のため一時的に利用を制限することがあります。
+4. 本サービスは Google Gemini API を利用しているため、Google の Gemini API 追加利用規約に基づき、**18歳以上の方のみ**利用できます。18歳未満の方は本サービスを利用（アカウント登録およびゲスト利用を含む）できません。
 
 ### 第3条（入力データ・アップロード動画／画像の権利と禁止事項）
 1. 利用者が本サービスに入力するテキストやアップロードする動画・画像（以下「ユーザーコンテンツ」といいます）の権利は、利用者または正当な権利者に留保されます。
@@ -4117,7 +4123,7 @@ def _render_register_form(slot=None):
             show_privacy_dialog()
 
     agree_legal = st.checkbox(
-        "利用規約とプライバシーポリシーに同意します。",
+        "私は18歳以上であり、利用規約とプライバシーポリシーに同意します。",
         value=False,
         key="reg_agree_legal",
         disabled=not _read_all,
@@ -4177,6 +4183,10 @@ def render_login_screen(slot=None):
         <div class="login-wrap">
             <div class="login-title">{_title}</div>
             <div class="login-subtitle">{_sub}</div>
+        </div>
+        <div style="padding: 10px 14px; border-radius: 10px; background: rgba(201, 59, 59, 0.10); border: 1.5px solid #C93B3B; margin: 0 0 14px; text-align: left;">
+            <div style="font-size: 13px; font-weight: 700; color: #C93B3B; margin-bottom: 3px;">⚠️ 18歳以上限定（18歳未満は利用できません）</div>
+            <div style="font-size: 12px; line-height: 1.6;">本サービスは Google Gemini API を利用しているため、Google の利用規約に基づき 18歳未満の方（アカウント登録・ゲスト利用を含む）はご利用いただけません。</div>
         </div>
         """, unsafe_allow_html=True)
 
