@@ -42,4 +42,3 @@ logs/
 
 # Node / Frontend
 node_modules/
-frontend/dist/

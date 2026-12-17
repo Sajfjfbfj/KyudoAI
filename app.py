@@ -216,8 +216,51 @@ st.set_page_config(
     page_title="YUMIQA｜AI弓道分析",
     page_icon="assets/yumiqa_icon.png",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="collapsed"
 )
+
+_FRONTEND_DIST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend", "dist")
+if os.path.isdir(_FRONTEND_DIST_DIR) and os.path.isfile(os.path.join(_FRONTEND_DIST_DIR, "index.html")):
+    @st.cache_resource
+    def _get_yumiqa_spa_component():
+        return components.declare_component("yumiqa_spa", path=_FRONTEND_DIST_DIR)
+
+    st.markdown(
+        """
+        <style>
+        header[data-testid="stHeader"],
+        div[data-testid="stToolbar"],
+        div[data-testid="stDecoration"],
+        div[data-testid="stStatusWidget"],
+        section[data-testid="stSidebar"],
+        div[data-testid="stSidebarCollapsedControl"],
+        div[data-testid="stExpandSidebarButton"],
+        footer {
+            display: none !important;
+        }
+        html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main .block-container {
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 100vw !important;
+            max-width: 100vw !important;
+            height: 100dvh !important;
+            overflow: hidden !important;
+        }
+        iframe[title*="yumiqa_spa"] {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100vw !important;
+            height: 100dvh !important;
+            border: 0 !important;
+            z-index: 999999 !important;
+            background: transparent !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    _get_yumiqa_spa_component()(key="yumiqa_spa_root")
+    st.stop()
 
 # ── PWA メタタグ＆ServiceWorker注入（ホーム画面追加・スプラッシュ対応） ──
 st.html("""

@@ -8,9 +8,14 @@ window.addEventListener('vite:preloadError', (event) => {
   window.location.reload();
 });
 
-if ('serviceWorker' in navigator) {
+if (window.location.pathname.includes('/component/') && window.parent !== window) {
+  window.parent.postMessage({ isStreamlitMessage: true, type: 'streamlit:componentReady', apiVersion: 1 }, '*');
+  window.parent.postMessage({ isStreamlitMessage: true, type: 'streamlit:setFrameHeight', height: window.innerHeight || 900 }, '*');
+}
+
+if ('serviceWorker' in navigator && !window.location.pathname.includes('/component/')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
   });
 }
 

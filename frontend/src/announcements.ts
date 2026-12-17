@@ -93,8 +93,8 @@ export async function showDeviceNotification(title: string, body: string, tag = 
       if (reg && 'showNotification' in reg) {
         await reg.showNotification(title, {
           body,
-          icon: '/icon-192.png',
-          badge: '/icon-192.png',
+          icon: './icon-192.png',
+          badge: './icon-192.png',
           tag,
         });
         return true;
@@ -102,7 +102,7 @@ export async function showDeviceNotification(title: string, body: string, tag = 
     }
     new Notification(title, {
       body,
-      icon: '/icon-192.png',
+      icon: './icon-192.png',
       tag,
     });
     return true;

@@ -1,6 +1,12 @@
 import { AuthUser, CharacterInfo, ChatMessage, SessionSummary, UserSettings } from './types';
 
-export const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '');
+const DEFAULT_STREAMLIT_API_BASE = 'https://kyudoai.onrender.com';
+const envApiBase = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '');
+const isStreamlitEmbed =
+  typeof window !== 'undefined' &&
+  (window.location.pathname.includes('/component/') ||
+    window.location.hostname.endsWith('.streamlit.app'));
+export const API_BASE = envApiBase || (isStreamlitEmbed ? DEFAULT_STREAMLIT_API_BASE : '');
 
 export function backendUrl(path: string): string {
   return `${API_BASE}${path}`;
