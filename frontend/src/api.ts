@@ -292,6 +292,110 @@ export async function changePassword(token: string, new_password: string): Promi
   return data.message;
 }
 
+export async function resetPasswordWithRecovery(
+  username: string,
+  recovery_code: string,
+  new_password: string,
+): Promise<{ ok: boolean; message: string; recovery_code: string }> {
+  const res = await fetch(backendUrl('/api/auth/reset-password'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, recovery_code, new_password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || 'パスワードの再設定に失敗しました');
+  return data;
+}
+
+export async function fetchRecoveryStatus(token: string): Promise<boolean> {
+  const res = await fetch(backendUrl('/api/auth/recovery-status'), { headers: authHeaders(token) });
+  if (!res.ok) return false;
+  const data = await res.json().catch(() => ({}));
+  return Boolean(data.has_recovery_code);
+}
+
+export async function issueRecoveryCode(token: string, current_password: string): Promise<string> {
+  const res = await fetch(backendUrl('/api/auth/recovery-code'), {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ current_password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || 'リカバリコードの発行に失敗しました');
+  return data.recovery_code;
+}
+
+export async function submitRecoveryRequest(
+  username: string,
+  contact: string,
+  note: string,
+): Promise<string> {
+  const res = await fetch(backendUrl('/api/auth/recovery-request'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, contact, note }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || '申請の送信に失敗しました');
+  return data.message;
+}
+
+export async function fetchEmailStatus(
+  token: string,
+): Promise<{ email_configured: boolean; email_masked: string; email_verified: boolean }> {
+  const res = await fetch(backendUrl('/api/auth/email-status'), { headers: authHeaders(token) });
+  if (!res.ok) return { email_configured: false, email_masked: '', email_verified: false };
+  return res.json();
+}
+
+export async function requestEmailVerification(token: string, email: string): Promise<string> {
+  const res = await fetch(backendUrl('/api/auth/email/request-verify'), {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ email }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || '確認コードの送信に失敗しました');
+  return data.message;
+}
+
+export async function confirmEmailVerification(token: string, code: string): Promise<string> {
+  const res = await fetch(backendUrl('/api/auth/email/confirm-verify'), {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ code }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || 'メール認証に失敗しました');
+  return data.message;
+}
+
+export async function sendForgotEmail(email: string): Promise<string> {
+  const res = await fetch(backendUrl('/api/auth/forgot/send'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || '送信に失敗しました');
+  return data.message;
+}
+
+export async function resetPasswordWithEmailCode(
+  email: string,
+  code: string,
+  new_password: string,
+): Promise<string> {
+  const res = await fetch(backendUrl('/api/auth/forgot/reset'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, code, new_password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || 'パスワードの再設定に失敗しました');
+  return data.message;
+}
+
 export async function sendFeedback(
   token: string,
   category: string,

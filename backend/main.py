@@ -5,7 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -107,6 +107,40 @@ class PasswordReq(BaseModel):
     new_password: str
 
 
+class RecoveryIssueReq(BaseModel):
+    current_password: str
+
+
+class ResetPasswordReq(BaseModel):
+    username: str
+    recovery_code: str
+    new_password: str
+
+
+class RecoveryRequestReq(BaseModel):
+    username: str
+    contact: str
+    note: str
+
+
+class EmailVerifyRequestReq(BaseModel):
+    email: str
+
+
+class EmailVerifyConfirmReq(BaseModel):
+    code: str
+
+
+class ForgotSendReq(BaseModel):
+    email: str
+
+
+class ForgotResetReq(BaseModel):
+    email: str
+    code: str
+    new_password: str
+
+
 class FeedbackReq(BaseModel):
     category: str
     message: str
@@ -165,6 +199,7 @@ def api_register(req: RegisterReq):
     if not ok:
         raise HTTPException(status_code=400, detail=msg)
     uname = req.username.strip().lower()
+    recovery_code = core.issue_recovery_code(uname)
     token = core.issue_login_token(uname, is_guest=False)
     return {
         "token": token,
@@ -172,7 +207,48 @@ def api_register(req: RegisterReq):
         "display_name": core.get_user_display_name(uname),
         "is_guest": False,
         "settings": core.load_user_settings(uname),
+        "recovery_code": recovery_code,
     }
+
+
+@app.post("/api/auth/reset-password")
+def api_reset_password(req: ResetPasswordReq):
+    ok, msg, new_code, status_code = core.reset_password_with_recovery(
+        req.username, req.recovery_code, req.new_password
+    )
+    if not ok:
+        raise HTTPException(status_code=status_code, detail=msg)
+    return {"ok": True, "message": msg, "recovery_code": new_code}
+
+
+@app.post("/api/auth/recovery-request")
+def api_recovery_request(req: RecoveryRequestReq, request: Request):
+    xff = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    client_ip = xff or (request.client.host if request.client else "unknown")
+    ok, msg, status_code = core.submit_password_recovery_request(
+        client_ip, req.username, req.contact, req.note
+    )
+    if not ok:
+        raise HTTPException(status_code=status_code, detail=msg)
+    return {"ok": True, "message": msg}
+
+
+@app.post("/api/auth/forgot/send")
+def api_forgot_send(req: ForgotSendReq, request: Request):
+    xff = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    client_ip = xff or (request.client.host if request.client else "unknown")
+    ok, msg, status_code = core.request_email_password_reset(client_ip, req.email)
+    if not ok:
+        raise HTTPException(status_code=status_code, detail=msg)
+    return {"ok": True, "message": msg}
+
+
+@app.post("/api/auth/forgot/reset")
+def api_forgot_reset(req: ForgotResetReq):
+    ok, msg, status_code = core.confirm_email_password_reset(req.email, req.code, req.new_password)
+    if not ok:
+        raise HTTPException(status_code=status_code, detail=msg)
+    return {"ok": True, "message": msg}
 
 
 @app.post("/api/auth/guest")
@@ -476,6 +552,53 @@ def api_change_password(req: PasswordReq, user=Depends(_resolve_user)):
     if not ok:
         raise HTTPException(status_code=400, detail=msg)
     return {"ok": True, "message": msg}
+
+
+@app.get("/api/auth/recovery-status")
+def api_recovery_status(user=Depends(_resolve_user)):
+    uname, is_guest = user
+    if is_guest:
+        return {"has_recovery_code": False}
+    return {"has_recovery_code": core.has_recovery_code(uname)}
+
+
+@app.get("/api/auth/email-status")
+def api_email_status(user=Depends(_resolve_user)):
+    uname, _ = user
+    return core.get_user_email_status(uname)
+
+
+@app.post("/api/auth/email/request-verify")
+def api_email_request_verify(req: EmailVerifyRequestReq, user=Depends(_resolve_user)):
+    uname, _ = user
+    ok, msg, status_code = core.request_email_verification(uname, req.email)
+    if not ok:
+        raise HTTPException(status_code=status_code, detail=msg)
+    return {"ok": True, "message": msg}
+
+
+@app.post("/api/auth/email/confirm-verify")
+def api_email_confirm_verify(req: EmailVerifyConfirmReq, user=Depends(_resolve_user)):
+    uname, _ = user
+    ok, msg, status_code = core.confirm_email_verification(uname, req.code)
+    if not ok:
+        raise HTTPException(status_code=status_code, detail=msg)
+    return {"ok": True, "message": msg}
+
+
+@app.post("/api/auth/recovery-code")
+def api_issue_recovery_code(req: RecoveryIssueReq, user=Depends(_resolve_user)):
+    uname, is_guest = user
+    if is_guest:
+        raise HTTPException(status_code=403, detail="ゲストはリカバリコードを発行できません。")
+    if core.is_login_rate_limited(uname):
+        raise HTTPException(status_code=429, detail="試行回数が上限に達しました。しばらく待ってから再試行してください。")
+    if not core.authenticate_user(uname, req.current_password):
+        core.record_login_failure(uname)
+        raise HTTPException(status_code=401, detail="現在のパスワードが正しくありません。")
+    core.clear_login_failures(uname)
+    code = core.issue_recovery_code(uname)
+    return {"ok": True, "recovery_code": code}
 
 
 @app.post("/api/feedback")

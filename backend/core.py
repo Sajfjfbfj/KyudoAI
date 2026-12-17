@@ -556,6 +556,417 @@ def update_user_password(username: str, new_password: str) -> tuple[bool, str]:
     return True, "パスワードを更新しました。"
 
 
+_RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+_RECOVERY_DIR = os.path.join(DATA_DIR, "recovery")
+
+
+def _normalize_recovery_code(code: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9]", "", (code or "")).upper()
+    if len(cleaned) == 23 and cleaned.startswith("YMQ"):
+        cleaned = cleaned[3:]
+    return cleaned
+
+
+def _format_recovery_code(raw20: str) -> str:
+    return f"YMQ-{raw20[0:5]}-{raw20[5:10]}-{raw20[10:15]}-{raw20[15:20]}"
+
+
+def _load_recovery_record(username: str) -> Optional[dict[str, str]]:
+    uname = (username or "").strip().lower()
+    if not uname or uname.startswith("guest_"):
+        return None
+    users = _load_local_users()
+    uobj = users.get(uname)
+    if isinstance(uobj, dict) and uobj.get("recovery_hash") and uobj.get("recovery_salt"):
+        return {"hash": uobj["recovery_hash"], "salt": uobj["recovery_salt"]}
+    if is_supabase_enabled():
+        q = urllib.parse.quote(user_data_key(uname), safe="")
+        rows = _sb_request("GET", f"yumiqa_user_data?username=eq.{q}&category=eq.recovery_key&item_id=eq.default&select=payload")
+        if isinstance(rows, list) and rows:
+            payload = rows[0].get("payload")
+            if isinstance(payload, dict) and payload.get("hash") and payload.get("salt"):
+                return {"hash": str(payload["hash"]), "salt": str(payload["salt"])}
+    return None
+
+
+def has_recovery_code(username: str) -> bool:
+    return _load_recovery_record(username) is not None
+
+
+def issue_recovery_code(username: str) -> str:
+    uname = (username or "").strip().lower()
+    if not uname or uname.startswith("guest_"):
+        raise ValueError("ゲストはリカバリコードを発行できません。")
+    raw20 = "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(20))
+    r_hash, r_salt = hash_password(raw20)
+    users = _load_local_users()
+    user_obj = users.get(uname)
+    if not user_obj and is_supabase_enabled():
+        user_obj = _sb_get_user(uname)
+    if not isinstance(user_obj, dict):
+        raise ValueError("ユーザーが見つかりません。")
+    user_obj["recovery_hash"] = r_hash
+    user_obj["recovery_salt"] = r_salt
+    users[uname] = user_obj
+    _save_local_users(users)
+    if is_supabase_enabled():
+        _sb_upsert_user_data(
+            uname,
+            "recovery_key",
+            "default",
+            {"hash": r_hash, "salt": r_salt, "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat()},
+        )
+    return _format_recovery_code(raw20)
+
+
+def reset_password_with_recovery(username: str, recovery_code: str, new_password: str) -> tuple[bool, str, str, int]:
+    uname = (username or "").strip().lower()
+    rate_key = f"reset:{uname}"
+    if is_login_rate_limited(rate_key):
+        return False, "試行回数が上限に達しました。5分ほど待ってから再試行してください。", "", 429
+    if not uname or uname.startswith("guest_"):
+        record_login_failure(rate_key)
+        return False, "ユーザー名またはリカバリコードが正しくありません。", "", 400
+    norm_code = _normalize_recovery_code(recovery_code)
+    rec = _load_recovery_record(uname)
+    if not rec or len(norm_code) != 20:
+        # タイミング差を抑えるためダミーハッシュ計算を実行
+        hash_password(norm_code or "DUMMY000000000000000", "00" * 16)
+        record_login_failure(rate_key)
+        return False, "ユーザー名またはリカバリコードが正しくありません。", "", 400
+    cand_hash, _ = hash_password(norm_code, rec["salt"])
+    if not hmac.compare_digest(cand_hash, rec["hash"]):
+        record_login_failure(rate_key)
+        return False, "ユーザー名またはリカバリコードが正しくありません。", "", 400
+    if len(new_password or "") < 6:
+        return False, "新しいパスワードは6文字以上にしてください。", "", 400
+    ok, msg = update_user_password(uname, new_password)
+    if not ok:
+        return False, msg, "", 400
+    clear_login_failures(rate_key)
+    clear_login_failures(uname)
+    new_code = issue_recovery_code(uname)
+    return True, "パスワードを再設定しました。新しいリカバリコードを必ず控えてください。", new_code, 200
+
+
+_RECOVERY_REQ_TIMESTAMPS: dict[str, list[float]] = {}
+_RECOVERY_REQ_WINDOW_SEC = 600.0
+_RECOVERY_REQ_MAX = 3
+
+
+def submit_password_recovery_request(
+    client_ip: str, username: str, contact: str, note: str
+) -> tuple[bool, str, int]:
+    uname = (username or "").strip().lower()
+    contact_s = (contact or "").strip()
+    note_s = (note or "").strip()
+    if not re.match(r"^[a-z0-9_-]{3,24}$", uname) or uname.startswith("guest_"):
+        return False, "ユーザー名を正しく入力してください（半角英数字・_-の3〜24文字）。", 400
+    if not contact_s or len(contact_s) > 120:
+        return False, "返信先の連絡先を120文字以内で入力してください。", 400
+    if len(note_s) < 10 or len(note_s) > 1000:
+        return False, "本人確認の手がかり（10〜1000文字）を入力してください。", 400
+
+    now = time.time()
+    ip_key = f"ip:{(client_ip or 'unknown').strip()}"
+    user_key = f"u:{uname}"
+    with _AUTH_RATE_LOCK:
+        for k in (ip_key, user_key):
+            ts = [t for t in _RECOVERY_REQ_TIMESTAMPS.get(k, []) if now - t < _RECOVERY_REQ_WINDOW_SEC]
+            if len(ts) >= _RECOVERY_REQ_MAX:
+                _RECOVERY_REQ_TIMESTAMPS[k] = ts
+                return False, "申請回数が上限に達しました。10分ほど待ってから再試行してください。", 429
+        for k in (ip_key, user_key):
+            ts = [t for t in _RECOVERY_REQ_TIMESTAMPS.get(k, []) if now - t < _RECOVERY_REQ_WINDOW_SEC]
+            ts.append(now)
+            _RECOVERY_REQ_TIMESTAMPS[k] = ts
+
+    # Discord メンション悪用や制御文字を無害化し、他ユーザー領域への書き込みを防ぐため固定キーで記録する
+    safe_contact = contact_s.replace("@", "＠").replace("\r", " ").replace("\n", " ")
+    safe_note = note_s.replace("@", "＠")
+    body = f"対象ユーザー名: {uname}\n連絡先: {safe_contact}\n\n[本人確認の手がかり]\n{safe_note}"
+    submit_user_feedback("recovery_request", "パスワード復旧申請", body, safe_contact)
+    return True, "復旧申請を受け付けました。本人確認ができる場合のみ、ご記入の連絡先へご連絡いたします。", 200
+
+
+_EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
+_EMAIL_OTP_TTL_SEC = 600.0
+_EMAIL_OTP_MAX_ATTEMPTS = 5
+_EMAIL_VERIFY_STORE: dict[str, dict[str, Any]] = {}
+_EMAIL_RESET_STORE: dict[str, dict[str, Any]] = {}
+_EMAIL_SEND_TIMESTAMPS: dict[str, list[float]] = {}
+
+
+def is_email_configured() -> bool:
+    return bool(get_secret("SMTP_HOST") and get_secret("SMTP_USER") and get_secret("SMTP_PASS"))
+
+
+def send_email(to_addr: str, subject: str, body: str) -> tuple[bool, str]:
+    import smtplib
+    from email.message import EmailMessage
+
+    clean_to = (to_addr or "").strip()
+    if any(c in clean_to for c in ("\r", "\n")) or not _EMAIL_RE.match(clean_to):
+        return False, "メールアドレスの形式が正しくありません。"
+    smtp_host = get_secret("SMTP_HOST")
+    smtp_user = get_secret("SMTP_USER")
+    smtp_pass = get_secret("SMTP_PASS")
+    if not (smtp_host and smtp_user and smtp_pass):
+        return False, "メール送信機能（SMTP）がサーバーに設定されていません。"
+    try:
+        smtp_port = int(get_secret("SMTP_PORT", "465") or "465")
+    except ValueError:
+        smtp_port = 465
+
+    msg = EmailMessage()
+    msg["Subject"] = subject.replace("\r", " ").replace("\n", " ")
+    msg["From"] = smtp_user
+    msg["To"] = clean_to
+    msg.set_content(body)
+    try:
+        if smtp_port == 465:
+            with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=8) as srv:
+                srv.login(smtp_user, smtp_pass)
+                srv.send_message(msg)
+        else:
+            with smtplib.SMTP(smtp_host, smtp_port, timeout=8) as srv:
+                srv.starttls()
+                srv.login(smtp_user, smtp_pass)
+                srv.send_message(msg)
+        return True, ""
+    except Exception as exc:
+        print(f"[send_email failed] {exc}", flush=True)
+        return False, "メールの送信に失敗しました。時間をおいて再試行してください。"
+
+
+def _mask_email(email: str) -> str:
+    if "@" not in email:
+        return ""
+    local, domain = email.split("@", 1)
+    if len(local) <= 1:
+        masked_local = "*"
+    elif len(local) == 2:
+        masked_local = local[0] + "*"
+    else:
+        masked_local = local[0] + ("*" * min(len(local) - 2, 4)) + local[-1]
+    return f"{masked_local}@{domain}"
+
+
+def _find_username_by_verified_email(email: str) -> Optional[str]:
+    norm = (email or "").strip().lower()
+    if not norm:
+        return None
+    for uname, uobj in _load_local_users().items():
+        if isinstance(uobj, dict) and uobj.get("email_verified") and (uobj.get("email") or "").strip().lower() == norm:
+            return uname
+    if is_supabase_enabled():
+        rows = _sb_request("GET", "yumiqa_user_data?category=eq.recovery_email&select=username,payload")
+        if isinstance(rows, list):
+            for r in rows:
+                payload = r.get("payload") if isinstance(r, dict) else None
+                if isinstance(payload, dict) and payload.get("verified") and (payload.get("email") or "").strip().lower() == norm:
+                    uname = (payload.get("uname") or r.get("username") or "").strip().lower()
+                    if uname and not uname.startswith("guest_"):
+                        return uname
+    return None
+
+
+def get_user_email_status(username: str) -> dict[str, Any]:
+    uname = (username or "").strip().lower()
+    configured = is_email_configured()
+    if not uname or uname.startswith("guest_"):
+        return {"email_configured": configured, "email_masked": "", "email_verified": False}
+    uobj = _load_local_users().get(uname)
+    if isinstance(uobj, dict) and uobj.get("email_verified") and uobj.get("email"):
+        return {"email_configured": configured, "email_masked": _mask_email(str(uobj["email"])), "email_verified": True}
+    if is_supabase_enabled():
+        q = urllib.parse.quote(user_data_key(uname), safe="")
+        rows = _sb_request("GET", f"yumiqa_user_data?username=eq.{q}&category=eq.recovery_email&item_id=eq.default&select=payload")
+        if isinstance(rows, list) and rows:
+            payload = rows[0].get("payload")
+            if isinstance(payload, dict) and payload.get("verified") and payload.get("email"):
+                return {"email_configured": configured, "email_masked": _mask_email(str(payload["email"])), "email_verified": True}
+    return {"email_configured": configured, "email_masked": "", "email_verified": False}
+
+
+def request_email_verification(username: str, email: str) -> tuple[bool, str, int]:
+    uname = (username or "").strip().lower()
+    norm_email = (email or "").strip().lower()
+    if not uname or uname.startswith("guest_"):
+        return False, "ゲストはメールアドレスを登録できません。", 403
+    if any(c in norm_email for c in ("\r", "\n")) or not _EMAIL_RE.match(norm_email) or len(norm_email) > 120:
+        return False, "有効なメールアドレスを入力してください。", 400
+    if not is_email_configured():
+        return False, "現在メール送信機能（SMTP）が設定されていないため登録できません。", 503
+
+    existing_owner = _find_username_by_verified_email(norm_email)
+    if existing_owner and existing_owner != uname:
+        return False, "このメールアドレスは登録できません。", 400
+
+    now = time.time()
+    rl_key = f"verify:{uname}"
+    with _AUTH_RATE_LOCK:
+        ts = [t for t in _EMAIL_SEND_TIMESTAMPS.get(rl_key, []) if now - t < _EMAIL_OTP_TTL_SEC]
+        if len(ts) >= 3:
+            _EMAIL_SEND_TIMESTAMPS[rl_key] = ts
+            return False, "確認コードの送信回数が上限に達しました。10分ほど待ってから再試行してください。", 429
+        ts.append(now)
+        _EMAIL_SEND_TIMESTAMPS[rl_key] = ts
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    c_hash, c_salt = hash_password(code)
+    with _AUTH_RATE_LOCK:
+        _EMAIL_VERIFY_STORE[uname] = {
+            "email": norm_email,
+            "hash": c_hash,
+            "salt": c_salt,
+            "exp": now + _EMAIL_OTP_TTL_SEC,
+            "attempts": 0,
+        }
+
+    ok, err = send_email(
+        norm_email,
+        "[YUMIQA] メールアドレス確認コード",
+        f"YUMIQA（弓道AI）をご利用いただきありがとうございます。\n\n"
+        f"メールアドレス登録用の確認コード：{code}\n"
+        f"有効期限：10分間\n\n"
+        f"※このメールに心当たりがない場合は破棄してください。",
+    )
+    if not ok:
+        with _AUTH_RATE_LOCK:
+            _EMAIL_VERIFY_STORE.pop(uname, None)
+        return False, err, 502
+    return True, "確認コードを送信しました。メールをご確認ください（10分間有効）。", 200
+
+
+def confirm_email_verification(username: str, code: str) -> tuple[bool, str, int]:
+    uname = (username or "").strip().lower()
+    clean_code = re.sub(r"\D", "", code or "")
+    if not uname or uname.startswith("guest_"):
+        return False, "ゲストはメールアドレスを登録できません。", 403
+    now = time.time()
+    with _AUTH_RATE_LOCK:
+        rec = _EMAIL_VERIFY_STORE.get(uname)
+        if not rec or rec["exp"] <= now:
+            _EMAIL_VERIFY_STORE.pop(uname, None)
+            return False, "確認コードの有効期限が切れているか、未発行です。再送信してください。", 400
+        if rec["attempts"] >= _EMAIL_OTP_MAX_ATTEMPTS:
+            _EMAIL_VERIFY_STORE.pop(uname, None)
+            return False, "試行回数の上限を超えました。確認コードを再送信してください。", 429
+        rec["attempts"] += 1
+        c_hash, _ = hash_password(clean_code, rec["salt"])
+        if len(clean_code) != 6 or not hmac.compare_digest(c_hash, rec["hash"]):
+            if rec["attempts"] >= _EMAIL_OTP_MAX_ATTEMPTS:
+                _EMAIL_VERIFY_STORE.pop(uname, None)
+            return False, "確認コードが正しくありません。", 400
+        verified_email = rec["email"]
+        _EMAIL_VERIFY_STORE.pop(uname, None)
+
+    users = _load_local_users()
+    user_obj = users.get(uname)
+    if not user_obj and is_supabase_enabled():
+        user_obj = _sb_get_user(uname)
+    if isinstance(user_obj, dict):
+        user_obj["email"] = verified_email
+        user_obj["email_verified"] = True
+        users[uname] = user_obj
+        _save_local_users(users)
+    if is_supabase_enabled():
+        _sb_upsert_user_data(
+            uname,
+            "recovery_email",
+            "default",
+            {
+                "uname": uname,
+                "email": verified_email,
+                "verified": True,
+                "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            },
+        )
+    return True, f"メールアドレス（{_mask_email(verified_email)}）を登録・認証しました。", 200
+
+
+def request_email_password_reset(client_ip: str, email: str) -> tuple[bool, str, int]:
+    norm_email = (email or "").strip().lower()
+    if any(c in norm_email for c in ("\r", "\n")) or not _EMAIL_RE.match(norm_email) or len(norm_email) > 120:
+        return False, "有効なメールアドレスを入力してください。", 400
+    if not is_email_configured():
+        return False, "現在メール送信機能（SMTP）が設定されていないため、メールでの再設定は利用できません。", 503
+
+    now = time.time()
+    ip_key = f"forgot_ip:{(client_ip or 'unknown').strip()}"
+    em_key = f"forgot_em:{norm_email}"
+    with _AUTH_RATE_LOCK:
+        for k in (ip_key, em_key):
+            ts = [t for t in _EMAIL_SEND_TIMESTAMPS.get(k, []) if now - t < _EMAIL_OTP_TTL_SEC]
+            if len(ts) >= 3:
+                _EMAIL_SEND_TIMESTAMPS[k] = ts
+                return False, "送信回数が上限に達しました。10分ほど待ってから再試行してください。", 429
+        for k in (ip_key, em_key):
+            ts = [t for t in _EMAIL_SEND_TIMESTAMPS.get(k, []) if now - t < _EMAIL_OTP_TTL_SEC]
+            ts.append(now)
+            _EMAIL_SEND_TIMESTAMPS[k] = ts
+
+    uname = _find_username_by_verified_email(norm_email)
+    if uname:
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        c_hash, c_salt = hash_password(code)
+        with _AUTH_RATE_LOCK:
+            _EMAIL_RESET_STORE[norm_email] = {
+                "uname": uname,
+                "hash": c_hash,
+                "salt": c_salt,
+                "exp": now + _EMAIL_OTP_TTL_SEC,
+                "attempts": 0,
+            }
+        send_email(
+            norm_email,
+            "[YUMIQA] ユーザー名（ID）の確認とパスワード再設定コード",
+            f"YUMIQA（弓道AI）のアカウント情報をお知らせします。\n\n"
+            f"あなたのユーザー名（ID）：{uname}\n"
+            f"パスワード再設定用コード：{code}\n"
+            f"有効期限：10分間\n\n"
+            f"※IDのみ忘れた場合は、上記のユーザー名でそのままログインできます。\n"
+            f"※このメールに心当たりがない場合は破棄してください。",
+        )
+
+    return True, "ご入力のメールアドレスが登録されている場合、ユーザー名（ID）と再設定用の6桁コードを送信しました。", 200
+
+
+def confirm_email_password_reset(email: str, code: str, new_password: str) -> tuple[bool, str, int]:
+    norm_email = (email or "").strip().lower()
+    clean_code = re.sub(r"\D", "", code or "")
+    if not _EMAIL_RE.match(norm_email):
+        return False, "メールアドレスまたは認証コードが正しくありません。", 400
+    if len(new_password or "") < 6:
+        return False, "新しいパスワードは6文字以上にしてください。", 400
+
+    now = time.time()
+    with _AUTH_RATE_LOCK:
+        rec = _EMAIL_RESET_STORE.get(norm_email)
+        if not rec or rec["exp"] <= now:
+            _EMAIL_RESET_STORE.pop(norm_email, None)
+            hash_password(clean_code or "000000", "00" * 16)
+            return False, "メールアドレスまたは認証コードが正しくないか、有効期限が切れています。", 400
+        if rec["attempts"] >= _EMAIL_OTP_MAX_ATTEMPTS:
+            _EMAIL_RESET_STORE.pop(norm_email, None)
+            return False, "試行回数の上限を超えました。コードを再送信してください。", 429
+        rec["attempts"] += 1
+        c_hash, _ = hash_password(clean_code, rec["salt"])
+        if len(clean_code) != 6 or not hmac.compare_digest(c_hash, rec["hash"]):
+            if rec["attempts"] >= _EMAIL_OTP_MAX_ATTEMPTS:
+                _EMAIL_RESET_STORE.pop(norm_email, None)
+            return False, "メールアドレスまたは認証コードが正しくないか、有効期限が切れています。", 400
+        target_uname = rec["uname"]
+        _EMAIL_RESET_STORE.pop(norm_email, None)
+
+    ok, msg = update_user_password(target_uname, new_password)
+    if not ok:
+        return False, msg, 400
+    clear_login_failures(target_uname)
+    return True, "パスワードを再設定しました。新しいパスワードでログインしてください。", 200
+
+
 _EPHEMERAL_AUTH_SECRET = secrets.token_bytes(32)
 _AUTH_RATE_LOCK = threading.Lock()
 _LOGIN_FAILURES: dict[str, list[float]] = {}

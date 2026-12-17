@@ -22,6 +22,7 @@ export interface AuthUser {
   display_name: string;
   is_guest: boolean;
   settings: UserSettings;
+  recovery_code?: string;
 }
 
 export interface SessionSummary {

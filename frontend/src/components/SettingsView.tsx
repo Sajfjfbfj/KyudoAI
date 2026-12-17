@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Bell, PanelLeft, Search, Shield, Sliders, Sun, Sparkles, Database, MessageSquare, User, LogOut, FileText } from 'lucide-react';
-import { changePassword, deleteAllSessions, fetchSettings, sendFeedback, updateCustomInstructions, updateMemory, updateSettings } from '../api';
+import { changePassword, confirmEmailVerification, deleteAllSessions, fetchEmailStatus, fetchRecoveryStatus, fetchSettings, issueRecoveryCode, requestEmailVerification, sendFeedback, updateCustomInstructions, updateMemory, updateSettings } from '../api';
 import {
   ANNOUNCEMENTS,
   enableDeviceNotifications,
@@ -30,6 +30,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
   const [section, setSection] = useState('account');
   const [notifyEnabled, setNotifyEnabled] = useState(() => isDeviceNotifyEnabled());
   const [notifyPerm, setNotifyPerm] = useState(() => getNotificationPermission());
+  const [hasRecovery, setHasRecovery] = useState(false);
+  const [recoveryPw, setRecoveryPw] = useState('');
+  const [issuedRecovery, setIssuedRecovery] = useState('');
+  const [recoveryCopied, setRecoveryCopied] = useState(false);
+  const [emailConfigured, setEmailConfigured] = useState(false);
+  const [emailMasked, setEmailMasked] = useState('');
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [emailInput, setEmailInput] = useState('');
+  const [emailCodeInput, setEmailCodeInput] = useState('');
+  const [emailSent, setEmailSent] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [query, setQuery] = useState('');
   const [settings, setSettings] = useState<UserSettings>(user.settings);
@@ -53,7 +63,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
       setCiResp(res.custom_instructions?.response_pref || '');
       setSupabaseOn(!!res.supabase_enabled);
     });
-  }, [user.token]);
+    if (!user.is_guest) {
+      fetchRecoveryStatus(user.token).then((ok) => setHasRecovery(ok)).catch(() => {});
+      fetchEmailStatus(user.token)
+        .then((st) => {
+          setEmailConfigured(st.email_configured);
+          setEmailMasked(st.email_masked);
+          setEmailVerified(st.email_verified);
+        })
+        .catch(() => {});
+    }
+  }, [user.token, user.is_guest]);
 
   const patchSetting = async (updates: Partial<UserSettings>) => {
     const next = { ...settings, ...updates };
@@ -162,6 +182,87 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
               {user.is_guest ? (
                 <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)' }}>ゲスト利用中はパスワード設定を行えません。</p>
               ) : (
+                <>
+                <h2 style={{ fontSize: 17, fontWeight: 600, margin: '0 0 6px' }}>メールアドレス登録（ID・パスワード忘れ用）</h2>
+                <p style={{ fontSize: 12.5, color: 'var(--ink-secondary)', margin: '0 0 12px', lineHeight: 1.6 }}>
+                  現在の登録：<strong>{emailVerified && emailMasked ? `${emailMasked}（認証済み）` : '未登録'}</strong>。登録しておくと、IDやパスワードを忘れた際にメールで再設定できます。
+                </p>
+                {!emailConfigured && (
+                  <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: '0 0 12px' }}>
+                    ※ 現在サーバー側のメール送信設定（SMTP）が未構成のため、下の「リカバリコード」をご活用ください。
+                  </p>
+                )}
+                {emailConfigured && (
+                  <div style={{ marginBottom: 8 }}>
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        try {
+                          const msg = await requestEmailVerification(user.token, emailInput);
+                          setEmailSent(true);
+                          setNotice(msg);
+                        } catch (err: any) {
+                          setNotice(err.message);
+                        }
+                      }}
+                    >
+                      <label className="field-label">登録するメールアドレス</label>
+                      <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+                        <input
+                          className="field-input"
+                          style={{ marginBottom: 0, flex: 1 }}
+                          type="email"
+                          value={emailInput}
+                          onChange={(e) => setEmailInput(e.target.value)}
+                          placeholder="example@mail.com"
+                          required
+                        />
+                        <button type="submit" className="btn-outline" style={{ width: 'auto', padding: '0 14px', whiteSpace: 'nowrap' }}>
+                          {emailSent ? '再送信' : '確認コード送信'}
+                        </button>
+                      </div>
+                    </form>
+                    {emailSent && (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          try {
+                            const msg = await confirmEmailVerification(user.token, emailCodeInput);
+                            setNotice(msg);
+                            setEmailSent(false);
+                            setEmailCodeInput('');
+                            setEmailInput('');
+                            const st = await fetchEmailStatus(user.token);
+                            setEmailMasked(st.email_masked);
+                            setEmailVerified(st.email_verified);
+                          } catch (err: any) {
+                            setNotice(err.message);
+                          }
+                        }}
+                      >
+                        <label className="field-label">メールに届いた6桁の確認コード</label>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <input
+                            className="field-input"
+                            style={{ marginBottom: 0, flex: 1 }}
+                            value={emailCodeInput}
+                            onChange={(e) => setEmailCodeInput(e.target.value)}
+                            placeholder="123456"
+                            maxLength={6}
+                            required
+                          />
+                          <button type="submit" className="btn-primary" style={{ width: 'auto', padding: '0 16px', whiteSpace: 'nowrap' }}>
+                            認証して登録
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                )}
+
+                <hr style={{ border: 0, borderTop: '1px solid var(--border-hairline)', margin: '26px 0' }} />
+
+                <h2 style={{ fontSize: 17, fontWeight: 600, margin: '0 0 6px' }}>パスワードの変更</h2>
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
@@ -182,6 +283,65 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
                   <input className="field-input" type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
                   <button type="submit" className="btn-primary" style={{ width: 180 }}>パスワードを更新</button>
                 </form>
+
+                <hr style={{ border: 0, borderTop: '1px solid var(--border-hairline)', margin: '26px 0' }} />
+
+                <h2 style={{ fontSize: 17, fontWeight: 600, margin: '0 0 6px' }}>リカバリコード（パスワード忘れ時の復旧用）</h2>
+                <p style={{ fontSize: 12.5, color: 'var(--ink-secondary)', margin: '0 0 14px', lineHeight: 1.6 }}>
+                  現在の状態：<strong>{hasRecovery ? '設定済み' : '未設定'}</strong>。パスワードを忘れた場合、このコードで再設定できます。再発行すると古いコードは無効になります。
+                </p>
+
+                {issuedRecovery && (
+                  <div style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--surface-1)', border: '1.5px solid var(--border-strong)', marginBottom: 14 }}>
+                    <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginBottom: 4 }}>新しいリカバリコード（1回限り表示・必ず控えてください）</div>
+                    <div style={{ fontFamily: 'monospace', fontSize: 15, fontWeight: 700, wordBreak: 'break-all', marginBottom: 8 }}>{issuedRecovery}</div>
+                    <button
+                      type="button"
+                      className="btn-outline"
+                      style={{ height: 32, fontSize: 12, padding: '0 12px' }}
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(issuedRecovery);
+                          setRecoveryCopied(true);
+                        } catch {
+                          setRecoveryCopied(false);
+                        }
+                      }}
+                    >
+                      {recoveryCopied ? '✓ コピーしました' : 'コードをコピー'}
+                    </button>
+                  </div>
+                )}
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      const code = await issueRecoveryCode(user.token, recoveryPw);
+                      setIssuedRecovery(code);
+                      setHasRecovery(true);
+                      setRecoveryCopied(false);
+                      setRecoveryPw('');
+                      setNotice('新しいリカバリコードを発行しました。必ず控えてください。');
+                    } catch (err: any) {
+                      setNotice(err.message);
+                    }
+                  }}
+                >
+                  <label className="field-label">本人確認のため現在のパスワードを入力</label>
+                  <input
+                    className="field-input"
+                    type="password"
+                    value={recoveryPw}
+                    onChange={(e) => setRecoveryPw(e.target.value)}
+                    placeholder="現在のパスワード"
+                    required
+                  />
+                  <button type="submit" className="btn-outline" style={{ width: 220 }}>
+                    {hasRecovery ? 'リカバリコードを再発行' : 'リカバリコードを発行'}
+                  </button>
+                </form>
+                </>
               )}
             </>
           )}
