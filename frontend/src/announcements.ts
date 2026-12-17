@@ -8,6 +8,16 @@ export interface AnnouncementItem {
 
 export const ANNOUNCEMENTS: AnnouncementItem[] = [
   {
+    id: '2026-12-17-ui-unification-and-security',
+    date: '2026年12月17日',
+    category: 'アップデート',
+    title: 'Streamlit 版の画面を Web 版と完全統一し、セキュリティをさらに強化しました',
+    body: [
+      '・Streamlit Cloud 版のすべての画面（ログイン・チャット・設定・お知らせ・使い方ガイド）を Web 版（Vercel）と同一の UI に統一しました。',
+      '・静的ファイル配信のパス検証（パストラバーサル対策）および CORS 制御をさらに強化しました。',
+    ],
+  },
+  {
     id: '2026-12-17-notifications',
     date: '2026年12月17日',
     category: 'アップデート',
