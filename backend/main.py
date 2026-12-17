@@ -487,17 +487,19 @@ def api_feedback(req: FeedbackReq, user=Depends(_resolve_user)):
 # 本番ビルド済みフロントエンド配信（frontend/dist がある場合）
 FRONTEND_DIST = os.path.join(core.BASE_DIR, "frontend", "dist")
 if os.path.isdir(FRONTEND_DIST):
+    _FRONTEND_DIST_REAL = os.path.realpath(FRONTEND_DIST)
     _app_assets_dir = os.path.join(FRONTEND_DIST, "app-assets")
     if os.path.isdir(_app_assets_dir):
         app.mount("/app-assets", StaticFiles(directory=_app_assets_dir), name="app-assets")
 
     @app.get("/{full_path:path}")
     def serve_spa(full_path: str):
-        target = os.path.join(FRONTEND_DIST, full_path)
-        if full_path and os.path.isfile(target):
-            headers = {"Cache-Control": "no-cache"} if target.endswith(".html") else None
-            return FileResponse(target, headers=headers)
+        if full_path:
+            target = os.path.realpath(os.path.join(_FRONTEND_DIST_REAL, full_path))
+            if target.startswith(_FRONTEND_DIST_REAL + os.sep) and os.path.isfile(target):
+                headers = {"Cache-Control": "no-cache"} if target.endswith(".html") else None
+                return FileResponse(target, headers=headers)
         return FileResponse(
-            os.path.join(FRONTEND_DIST, "index.html"),
+            os.path.join(_FRONTEND_DIST_REAL, "index.html"),
             headers={"Cache-Control": "no-cache"},
         )
