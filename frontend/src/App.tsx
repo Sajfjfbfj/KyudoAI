@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
   ArrowUp,
+  Bell,
   ChevronDown,
   Copy,
   HelpCircle,
@@ -39,6 +40,17 @@ import { SettingsView } from './components/SettingsView';
 import { VizPanel } from './components/VizPanel';
 import { analyzeMediaInBrowser } from './poseAnalyzer';
 import { OnboardingTour } from './components/OnboardingTour';
+import {
+  ANNOUNCEMENTS,
+  enableDeviceNotifications,
+  getNotificationPermission,
+  getUnreadCount,
+  isDeviceNotifyEnabled,
+  isNotificationSupported,
+  markAllAnnouncementsRead,
+  notifyLatestAnnouncementIfNeeded,
+  setDeviceNotifyEnabled,
+} from './announcements';
 import { AuthUser, CharacterInfo, ChatMessage, SessionSummary, UserSettings } from './types';
 
 const TOKEN_KEY = 'yumiqa_spa_token';
@@ -70,6 +82,35 @@ export function App() {
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installDismissed, setInstallDismissed] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [announcementsOpen, setAnnouncementsOpen] = useState(false);
+  const [unreadAnnouncements, setUnreadAnnouncements] = useState(() => getUnreadCount());
+  const [notifyEnabled, setNotifyEnabled] = useState(() => isDeviceNotifyEnabled());
+  const [notifyPerm, setNotifyPerm] = useState(() => getNotificationPermission());
+
+  useEffect(() => {
+    void notifyLatestAnnouncementIfNeeded();
+  }, []);
+
+  const openAnnouncementsModal = () => {
+    markAllAnnouncementsRead();
+    setUnreadAnnouncements(0);
+    setNotifyPerm(getNotificationPermission());
+    setNotifyEnabled(isDeviceNotifyEnabled());
+    setAnnouncementsOpen(true);
+  };
+
+  const handleToggleDeviceNotify = async () => {
+    if (!isNotificationSupported()) return;
+    if (notifyPerm !== 'granted') {
+      const res = await enableDeviceNotifications();
+      setNotifyPerm(res);
+      setNotifyEnabled(res === 'granted');
+      return;
+    }
+    const next = !notifyEnabled;
+    setDeviceNotifyEnabled(next);
+    setNotifyEnabled(next);
+  };
 
   const handleInstallApp = async () => {
     if (!installPrompt) return;
@@ -634,7 +675,38 @@ export function App() {
             </div>
           </div>
 
-          <div style={{ position: 'relative' }} data-popover-root>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, position: 'relative' }} data-popover-root>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ position: 'relative' }}
+              onClick={openAnnouncementsModal}
+              title="お知らせ・更新情報"
+              aria-label="お知らせ・更新情報"
+            >
+              <Bell size={17} />
+              {unreadAnnouncements > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: 3,
+                    right: 3,
+                    minWidth: 14,
+                    height: 14,
+                    padding: '0 3px',
+                    borderRadius: 999,
+                    background: 'var(--accent-red)',
+                    color: '#fff',
+                    fontSize: 10,
+                    fontWeight: 700,
+                    lineHeight: '14px',
+                    textAlign: 'center',
+                  }}
+                >
+                  {unreadAnnouncements}
+                </span>
+              )}
+            </button>
             <button type="button" className="icon-btn" onClick={() => setHelpOpen(!helpOpen)} title="ヘルプ">
               <HelpCircle size={17} />
             </button>
@@ -649,6 +721,7 @@ export function App() {
                     📲 ホーム画面に追加
                   </button>
                 )}
+                <button type="button" className="menu-item" onClick={() => { setHelpOpen(false); openAnnouncementsModal(); }}>🔔 お知らせ・更新情報</button>
                 <button type="button" className="menu-item" onClick={() => { setHelpOpen(false); void openPersonalizeModal(); }}>パーソナライズ</button>
                 <button type="button" className="menu-item" onClick={() => { setHelpOpen(false); if (window.innerWidth <= 768) setSidebarOpen(false); setTourOpen(true); }}>📖 使い方ガイド</button>
                 <button type="button" className="menu-item" onClick={() => { setView('settings'); setHelpOpen(false); }}>設定を開く</button>
@@ -975,6 +1048,70 @@ export function App() {
               <button type="button" className="btn-primary" style={{ width: 'auto', padding: '0 18px' }} disabled={pzSaving} onClick={() => void savePersonalizeFromChat()}>
                 {pzSaving ? '保存中…' : '保存する'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {announcementsOpen && (
+        <div className="modal-backdrop" onClick={() => setAnnouncementsOpen(false)}>
+          <div className="modal-card" role="dialog" aria-modal="true" aria-label="お知らせ・更新情報" style={{ maxWidth: 540, width: '92%' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ margin: 0, fontSize: 17 }}>🔔 お知らせ・更新情報</h3>
+              <button type="button" className="icon-btn" onClick={() => setAnnouncementsOpen(false)} aria-label="閉じる">✕</button>
+            </div>
+
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--surface-1)', border: '1px solid var(--border-subtle)', marginBottom: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <div style={{ fontSize: 12.5 }}>
+                <div style={{ fontWeight: 600 }}>端末の通知バーで更新を受け取る</div>
+                <div style={{ fontSize: 11.5, color: 'var(--ink-secondary)' }}>
+                  {notifyPerm === 'unsupported'
+                    ? 'このブラウザは通知機能に対応していません'
+                    : notifyPerm === 'denied'
+                    ? 'ブラウザ設定で通知がブロックされています（設定から許可できます）'
+                    : notifyEnabled
+                    ? 'オン：新しいお知らせがあると端末の通知バーに表示されます'
+                    : 'オフ：ボタンから更新通知を受け取れるようになります'}
+                </div>
+              </div>
+              {notifyPerm !== 'unsupported' && notifyPerm !== 'denied' && (
+                <button
+                  type="button"
+                  className={notifyEnabled ? 'btn-outline' : 'btn-primary'}
+                  style={{ width: 'auto', height: 34, padding: '0 12px', fontSize: 12 }}
+                  onClick={() => void handleToggleDeviceNotify()}
+                >
+                  {notifyEnabled ? '通知をオフにする' : '通知をオンにする'}
+                </button>
+              )}
+            </div>
+
+            <div className="legal-modal-content" style={{ flex: 1, minHeight: 0, overflowY: 'auto', maxHeight: '55vh', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {ANNOUNCEMENTS.map((item) => (
+                <article key={item.id} style={{ padding: '12px 14px', borderRadius: 10, border: '1px solid var(--border-subtle)', background: 'var(--surface-2)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        background: item.category === '重要' ? 'var(--accent-red-soft)' : 'var(--primary-container)',
+                        color: item.category === '重要' ? 'var(--accent-red)' : 'var(--ink-primary)',
+                      }}
+                    >
+                      {item.category}
+                    </span>
+                    <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>{item.date}</span>
+                  </div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 6 }}>{item.title}</div>
+                  {item.body.map((line, idx) => (
+                    <p key={idx} style={{ margin: '0 0 4px', fontSize: 12.5, lineHeight: 1.6, color: 'var(--ink-secondary)' }}>
+                      {line}
+                    </p>
+                  ))}
+                </article>
+              ))}
             </div>
           </div>
         </div>

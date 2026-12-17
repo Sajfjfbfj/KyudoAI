@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, PanelLeft, Search, Shield, Sliders, Sun, Sparkles, Database, MessageSquare, User, LogOut, FileText } from 'lucide-react';
+import { ArrowLeft, Bell, PanelLeft, Search, Shield, Sliders, Sun, Sparkles, Database, MessageSquare, User, LogOut, FileText } from 'lucide-react';
 import { changePassword, deleteAllSessions, fetchSettings, sendFeedback, updateCustomInstructions, updateMemory, updateSettings } from '../api';
+import {
+  ANNOUNCEMENTS,
+  enableDeviceNotifications,
+  getNotificationPermission,
+  isDeviceNotifyEnabled,
+  isNotificationSupported,
+  markAllAnnouncementsRead,
+  setDeviceNotifyEnabled,
+} from '../announcements';
 import { LEGAL_UPDATED, PRIVACY_SECTIONS, TERMS_SECTIONS } from '../legal';
 import { AuthUser, UserSettings } from '../types';
 
@@ -19,6 +28,8 @@ const THEMES = ['自動', 'ライト', 'ダーク'];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogout, onSettingsUpdated, onAllSessionsCleared }) => {
   const [section, setSection] = useState('account');
+  const [notifyEnabled, setNotifyEnabled] = useState(() => isDeviceNotifyEnabled());
+  const [notifyPerm, setNotifyPerm] = useState(() => getNotificationPermission());
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [query, setQuery] = useState('');
   const [settings, setSettings] = useState<UserSettings>(user.settings);
@@ -58,6 +69,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
     { key: 'appearance', label: '外観・文字サイズ', group: 'アプリ', icon: <Sun size={16} /> },
     { key: 'personalize', label: 'パーソナライズ', group: 'アプリ', icon: <Sparkles size={16} /> },
     { key: 'data', label: 'データコントロール', group: 'データ', icon: <Database size={16} /> },
+    { key: 'announcements', label: 'お知らせ・更新情報', group: 'サポート', icon: <Bell size={16} /> },
     { key: 'feedback', label: 'フィードバック・ご要望', group: 'サポート', icon: <MessageSquare size={16} /> },
     { key: 'terms', label: '利用規約', group: 'サポート', icon: <FileText size={16} /> },
     { key: 'privacy', label: 'プライバシーポリシー', group: 'サポート', icon: <FileText size={16} /> },
@@ -364,6 +376,76 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onBack, onLogo
               >
                 開発者へ送信する
               </button>
+            </>
+          )}
+
+          {section === 'announcements' && (
+            <>
+              <h1 style={{ fontSize: 24, fontWeight: 600, margin: '0 0 16px' }}>お知らせ・更新情報</h1>
+              <div style={{ padding: '12px 14px', borderRadius: 12, background: 'var(--surface-1)', border: '1px solid var(--border-subtle)', marginBottom: 18, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>端末の通知バーで更新を受け取る</div>
+                  <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 2 }}>
+                    {notifyPerm === 'unsupported'
+                      ? 'このブラウザは通知機能に対応していません'
+                      : notifyPerm === 'denied'
+                      ? 'ブラウザの設定で通知がブロックされています（設定から許可できます）'
+                      : notifyEnabled
+                      ? 'オン：新しいお知らせや更新があると端末の通知バーに表示されます'
+                      : 'オフ：ボタンから更新通知を受け取れるようになります'}
+                  </div>
+                </div>
+                {notifyPerm !== 'unsupported' && notifyPerm !== 'denied' && (
+                  <button
+                    type="button"
+                    className={notifyEnabled ? 'btn-outline' : 'btn-primary'}
+                    style={{ width: 'auto', height: 36, padding: '0 14px', fontSize: 12.5 }}
+                    onClick={async () => {
+                      if (!isNotificationSupported()) return;
+                      if (notifyPerm !== 'granted') {
+                        const res = await enableDeviceNotifications();
+                        setNotifyPerm(res);
+                        setNotifyEnabled(res === 'granted');
+                      } else {
+                        const next = !notifyEnabled;
+                        setDeviceNotifyEnabled(next);
+                        setNotifyEnabled(next);
+                      }
+                      markAllAnnouncementsRead();
+                    }}
+                  >
+                    {notifyEnabled ? '通知をオフにする' : '通知をオンにする'}
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {ANNOUNCEMENTS.map((item) => (
+                  <article key={item.id} style={{ padding: '14px 16px', borderRadius: 12, border: '1px solid var(--border-subtle)', background: 'var(--surface-2)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          background: item.category === '重要' ? 'var(--accent-red-soft)' : 'var(--primary-container)',
+                          color: item.category === '重要' ? 'var(--accent-red)' : 'var(--ink-primary)',
+                        }}
+                      >
+                        {item.category}
+                      </span>
+                      <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{item.date}</span>
+                    </div>
+                    <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>{item.title}</div>
+                    {item.body.map((line, idx) => (
+                      <p key={idx} style={{ margin: '0 0 4px', fontSize: 13, lineHeight: 1.65, color: 'var(--ink-secondary)' }}>
+                        {line}
+                      </p>
+                    ))}
+                  </article>
+                ))}
+              </div>
             </>
           )}
 
