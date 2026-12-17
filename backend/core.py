@@ -698,6 +698,12 @@ _EMAIL_SEND_TIMESTAMPS: dict[str, list[float]] = {}
 
 
 def is_email_configured() -> bool:
+    if get_secret("BREVO_API_KEY") and (get_secret("MAIL_FROM") or get_secret("SMTP_USER")):
+        return True
+    if get_secret("RESEND_API_KEY"):
+        return True
+    if get_secret("GAS_MAIL_WEBHOOK_URL").startswith("https://"):
+        return True
     return bool(get_secret("SMTP_HOST") and get_secret("SMTP_USER") and get_secret("SMTP_PASS"))
 
 
@@ -708,18 +714,99 @@ def send_email(to_addr: str, subject: str, body: str) -> tuple[bool, str]:
     clean_to = (to_addr or "").strip()
     if any(c in clean_to for c in ("\r", "\n")) or not _EMAIL_RE.match(clean_to):
         return False, "メールアドレスの形式が正しくありません。"
+    clean_subject = subject.replace("\r", " ").replace("\n", " ")
+
+    # 1. Brevo HTTPS API (Port 443: Render無料プラン対応・独自ドメイン不要)
+    brevo_key = get_secret("BREVO_API_KEY")
+    brevo_from = get_secret("MAIL_FROM") or get_secret("SMTP_USER")
+    if brevo_key and brevo_from:
+        payload = json.dumps({
+            "sender": {"name": "YUMIQA", "email": brevo_from},
+            "to": [{"email": clean_to}],
+            "subject": clean_subject,
+            "textContent": body,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.brevo.com/v3/smtp/email",
+            data=payload,
+            headers={
+                "api-key": brevo_key,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if 200 <= resp.status < 300:
+                    return True, ""
+            return False, "メールの送信（Brevo API）に失敗しました。"
+        except Exception as exc:
+            print(f"[send_email brevo failed] {exc}", flush=True)
+            return False, "メールの送信（Brevo API）に失敗しました。APIキーや送信元メールアドレスをご確認ください。"
+
+    # 2. Resend HTTPS API (Port 443: Render無料プラン対応)
+    resend_key = get_secret("RESEND_API_KEY")
+    if resend_key:
+        resend_from = get_secret("RESEND_FROM") or get_secret("MAIL_FROM") or "YUMIQA <onboarding@resend.dev>"
+        payload = json.dumps({
+            "from": resend_from,
+            "to": [clean_to],
+            "subject": clean_subject,
+            "text": body,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.resend.com/emails",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {resend_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if 200 <= resp.status < 300:
+                    return True, ""
+            return False, "メールの送信（Brevo API）に失敗しました。"
+        except Exception as exc:
+            print(f"[send_email resend failed] {exc}", flush=True)
+            return False, "メールの送信（Resend API）に失敗しました。設定をご確認ください。"
+
+    # 3. Google Apps Script Webhook (Port 443: Gmail経由で無料送信)
+    gas_url = get_secret("GAS_MAIL_WEBHOOK_URL")
+    if gas_url and gas_url.startswith("https://"):
+        gas_payload: dict[str, str] = {"to": clean_to, "subject": clean_subject, "body": body}
+        gas_secret = get_secret("GAS_MAIL_SECRET")
+        if gas_secret:
+            gas_payload["secret"] = gas_secret
+        req = urllib.request.Request(
+            gas_url,
+            data=json.dumps(gas_payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                if 200 <= resp.status < 300:
+                    return True, ""
+        except Exception as exc:
+            print(f"[send_email gas failed] {exc}", flush=True)
+            return False, "メールの送信（GAS Webhook）に失敗しました。"
+
+    # 4. 標準 SMTP（ローカル・Render有料プラン等）
     smtp_host = get_secret("SMTP_HOST")
     smtp_user = get_secret("SMTP_USER")
     smtp_pass = get_secret("SMTP_PASS")
     if not (smtp_host and smtp_user and smtp_pass):
-        return False, "メール送信機能（SMTP）がサーバーに設定されていません。"
+        return False, "メール送信機能（BREVO_API_KEY / RESEND_API_KEY / SMTP）がサーバーに設定されていません。"
     try:
         smtp_port = int(get_secret("SMTP_PORT", "465") or "465")
     except ValueError:
         smtp_port = 465
 
     msg = EmailMessage()
-    msg["Subject"] = subject.replace("\r", " ").replace("\n", " ")
+    msg["Subject"] = clean_subject
     msg["From"] = smtp_user
     msg["To"] = clean_to
     msg.set_content(body)
@@ -735,8 +822,8 @@ def send_email(to_addr: str, subject: str, body: str) -> tuple[bool, str]:
                 srv.send_message(msg)
         return True, ""
     except Exception as exc:
-        print(f"[send_email failed] {exc}", flush=True)
-        return False, "メールの送信に失敗しました。時間をおいて再試行してください。"
+        print(f"[send_email smtp failed] {exc}", flush=True)
+        return False, "SMTP接続に失敗しました。Renderの無料プランではSMTPポート(465/587)が制限されるため、HTTPS経由の BREVO_API_KEY 等の利用をご検討ください。"
 
 
 def _mask_email(email: str) -> str:
