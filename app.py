@@ -2681,8 +2681,10 @@ def verify_credential_fingerprint(username: str, fingerprint: str) -> bool:
 
 def register_user(username: str, password: str, display_name: str = "") -> tuple[bool, str]:
     uname = username.strip().lower()
-    if len(uname) < 3:
-        return False, "ユーザー名は3文字以上で入力してください。"
+    if uname.startswith("guest_"):
+        return False, "「guest_」で始まるユーザー名は使用できません。"
+    if not re.match(r"^[a-z0-9_-]{3,24}$", uname):
+        return False, "ユーザー名は半角英数字・_-で3〜24文字にしてください。"
     if len(password) < 6:
         return False, "パスワードは6文字以上で入力してください。"
     users = load_users()
@@ -3230,10 +3232,18 @@ def rename_session(session_id: str, new_title: str):
         except Exception:
             pass
 
+def _validate_session_id(session_id: str) -> str:
+    sid = (session_id or "").strip()
+    if not re.match(r"^[a-zA-Z0-9_-]{1,80}$", sid):
+        raise ValueError("不正なセッションIDです。")
+    return sid
+
+
 def delete_session(session_id: str):
     """セッションを削除"""
+    sid = _validate_session_id(session_id)
     h_dir = get_current_history_dir()
-    path = os.path.join(h_dir, f"{session_id}.json")
+    path = os.path.join(h_dir, f"{sid}.json")
     if os.path.exists(path):
         try:
             os.remove(path)
@@ -3317,8 +3327,9 @@ def group_sessions_by_date(sessions: list) -> dict:
 
 def load_session_messages(session_id: str):
     """セッションIDからメッセージ履歴を復元"""
+    sid = _validate_session_id(session_id)
     h_dir = get_current_history_dir()
-    path = os.path.join(h_dir, f"{session_id}.json")
+    path = os.path.join(h_dir, f"{sid}.json")
     if os.path.exists(path):
         try:
             with open(path, "r", encoding="utf-8") as fp:
@@ -3332,8 +3343,9 @@ def save_current_session(session_id: str, messages: list, custom_title: str = No
     """現在の会話履歴を自動保存（既存タイトルや手動命名を保護）"""
     if not messages:
         return
+    sid = _validate_session_id(session_id)
     h_dir = get_current_history_dir()
-    path = os.path.join(h_dir, f"{session_id}.json")
+    path = os.path.join(h_dir, f"{sid}.json")
 
     existing_title = None
     if os.path.exists(path):

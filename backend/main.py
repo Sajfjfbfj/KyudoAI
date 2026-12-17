@@ -7,7 +7,7 @@ from typing import Any, Optional
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -15,13 +15,25 @@ from backend import core
 
 app = FastAPI(title="YUMIQA API", version="1.0.0")
 
+_cors_env = os.environ.get("CORS_ALLOW_ORIGINS", "").strip()
+_allowed_origins = (
+    [o.strip() for o in _cors_env.split(",") if o.strip()]
+    if _cors_env
+    else ["http://127.0.0.1:8000", "http://localhost:8000", "http://127.0.0.1:5173", "http://localhost:5173"]
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(ValueError)
+async def _value_error_handler(_request, exc: ValueError):
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 if os.path.isdir(core.ASSETS_DIR):
     app.mount("/assets", StaticFiles(directory=core.ASSETS_DIR), name="assets")
@@ -122,8 +134,12 @@ def health():
 
 @app.post("/api/auth/login")
 def api_login(req: LoginReq):
+    if core.is_login_rate_limited(req.username):
+        raise HTTPException(status_code=429, detail="ログイン試行回数が上限に達しました。しばらく待ってから再試行してください。")
     if not core.authenticate_user(req.username, req.password):
+        core.record_login_failure(req.username)
         raise HTTPException(status_code=401, detail="ユーザー名またはパスワードが正しくありません。")
+    core.clear_login_failures(req.username)
     uname = req.username.strip().lower()
     token = core.issue_login_token(uname, is_guest=False)
     return {
@@ -223,6 +239,8 @@ def api_toggle_pin(req: PinReq, user=Depends(_resolve_user)):
 @app.post("/api/chat/stream")
 def api_chat_stream(req: ChatStreamReq, user=Depends(_resolve_user)):
     uname, is_guest = user
+    if is_guest and not req.is_regenerate and not core.consume_guest_chat_quota(uname, limit=3):
+        raise HTTPException(status_code=403, detail="ゲスト利用のチャット上限（3回）に達しました。続けて利用するにはログインまたは新規登録してください。")
     messages = core.load_session_messages(uname, req.session_id)
     if req.is_regenerate and messages and messages[-1].get("role") == "assistant":
         messages.pop()
@@ -319,12 +337,26 @@ async def api_analyze_stream(
         raise HTTPException(status_code=400, detail="解析する動画または画像を添付してください。")
     if len(uploads) > 2:
         raise HTTPException(status_code=400, detail="一度に解析できるファイルは2件までです。")
+    MAX_FILE_BYTES = 50 * 1024 * 1024
+    MAX_TOTAL_BYTES = 100 * 1024 * 1024
     media_files = []
     file_names = []
     file_sizes = []
+    total_bytes = 0
     for upload in uploads:
-        file_bytes = await upload.read()
-        filename = upload.filename or "video.mp4"
+        chunks_buf = bytearray()
+        while True:
+            chunk = await upload.read(1024 * 1024)
+            if not chunk:
+                break
+            chunks_buf.extend(chunk)
+            if len(chunks_buf) > MAX_FILE_BYTES:
+                raise HTTPException(status_code=413, detail="1ファイルあたりの上限サイズ（50MB）を超えています。")
+        file_bytes = bytes(chunks_buf)
+        total_bytes += len(file_bytes)
+        if total_bytes > MAX_TOTAL_BYTES:
+            raise HTTPException(status_code=413, detail="アップロードファイルの合計サイズ上限（100MB）を超えています。")
+        filename = os.path.basename(upload.filename or "video.mp4") or "video.mp4"
         media_files.append((file_bytes, filename))
         file_names.append(filename)
         file_sizes.append(f"{len(file_bytes) / (1024 * 1024):.1f} MB")

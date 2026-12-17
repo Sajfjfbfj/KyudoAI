@@ -449,6 +449,8 @@ def sync_user_from_supabase(username: str, force: bool = False) -> bool:
             continue
         try:
             if cat == "session" and iid:
+                if not re.match(r"^[a-zA-Z0-9_-]{1,80}$", str(iid)):
+                    continue
                 if not isinstance(payload, dict) or not isinstance(payload.get("messages"), list):
                     continue
                 spath = os.path.join(hist_dir, f"{iid}.json")
@@ -511,6 +513,8 @@ def authenticate_user(username: str, password: str) -> bool:
 
 def register_user(username: str, password: str, display_name: str = "") -> tuple[bool, str]:
     uname = (username or "").strip().lower()
+    if uname.startswith("guest_"):
+        return False, "「guest_」で始まるユーザー名は使用できません。"
     if not re.match(r"^[a-z0-9_-]{3,24}$", uname):
         return False, "ユーザー名は半角英数字・_-で3〜24文字にしてください。"
     if len(password or "") < 6:
@@ -552,10 +556,62 @@ def update_user_password(username: str, new_password: str) -> tuple[bool, str]:
     return True, "パスワードを更新しました。"
 
 
+_EPHEMERAL_AUTH_SECRET = secrets.token_bytes(32)
+_AUTH_RATE_LOCK = threading.Lock()
+_LOGIN_FAILURES: dict[str, list[float]] = {}
+_LOGIN_MAX_ATTEMPTS = 5
+_LOGIN_WINDOW_SEC = 300.0
+
+
+def is_login_rate_limited(username: str) -> bool:
+    uname = (username or "").strip().lower()
+    if not uname:
+        return False
+    now = time.time()
+    with _AUTH_RATE_LOCK:
+        ts = [t for t in _LOGIN_FAILURES.get(uname, []) if now - t < _LOGIN_WINDOW_SEC]
+        _LOGIN_FAILURES[uname] = ts
+        return len(ts) >= _LOGIN_MAX_ATTEMPTS
+
+
+def record_login_failure(username: str) -> None:
+    uname = (username or "").strip().lower()
+    if not uname:
+        return
+    now = time.time()
+    with _AUTH_RATE_LOCK:
+        ts = [t for t in _LOGIN_FAILURES.get(uname, []) if now - t < _LOGIN_WINDOW_SEC]
+        ts.append(now)
+        _LOGIN_FAILURES[uname] = ts
+
+
+def clear_login_failures(username: str) -> None:
+    uname = (username or "").strip().lower()
+    if not uname:
+        return
+    with _AUTH_RATE_LOCK:
+        _LOGIN_FAILURES.pop(uname, None)
+
+
+_GUEST_CHAT_COUNTS: dict[str, int] = {}
+
+
+def consume_guest_chat_quota(username: str, limit: int = 3) -> bool:
+    uname = (username or "").strip().lower()
+    if not uname:
+        return False
+    with _AUTH_RATE_LOCK:
+        cnt = _GUEST_CHAT_COUNTS.get(uname, 0)
+        if cnt >= limit:
+            return False
+        _GUEST_CHAT_COUNTS[uname] = cnt + 1
+        return True
+
+
 def _get_auth_secret() -> bytes:
     sec = get_secret("AUTH_HMAC_SECRET") or get_secret("SUPABASE_KEY") or get_secret("GEMINI_API_KEY")
     if not sec:
-        sec = f"yumiqa_local_{os.path.join(BASE_DIR, 'app.py')}"
+        return _EPHEMERAL_AUTH_SECRET
     return hashlib.sha256(sec.encode("utf-8")).digest()
 
 
@@ -626,9 +682,20 @@ def get_all_sessions(username: str) -> list[dict[str, Any]]:
     return sessions
 
 
+_SESSION_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,80}$")
+
+
+def validate_session_id(session_id: str) -> str:
+    sid = (session_id or "").strip()
+    if not _SESSION_ID_RE.match(sid):
+        raise ValueError("不正なセッションIDです。")
+    return sid
+
+
 def load_session_messages(username: str, session_id: str) -> list[dict[str, Any]]:
+    sid = validate_session_id(session_id)
     sync_user_from_supabase(username)
-    fpath = os.path.join(get_user_history_dir(username), f"{session_id}.json")
+    fpath = os.path.join(get_user_history_dir(username), f"{sid}.json")
     if not os.path.exists(fpath):
         return []
     try:
@@ -640,8 +707,9 @@ def load_session_messages(username: str, session_id: str) -> list[dict[str, Any]
 
 
 def save_current_session(username: str, session_id: str, messages: list[dict[str, Any]], custom_title: Optional[str] = None) -> dict[str, Any]:
+    sid = validate_session_id(session_id)
     hdir = get_user_history_dir(username)
-    fpath = os.path.join(hdir, f"{session_id}.json")
+    fpath = os.path.join(hdir, f"{sid}.json")
     existing_title = None
     if os.path.exists(fpath):
         try:
@@ -666,7 +734,8 @@ def save_current_session(username: str, session_id: str, messages: list[dict[str
 
 
 def rename_session(username: str, session_id: str, new_title: str) -> bool:
-    fpath = os.path.join(get_user_history_dir(username), f"{session_id}.json")
+    sid = validate_session_id(session_id)
+    fpath = os.path.join(get_user_history_dir(username), f"{sid}.json")
     if not os.path.exists(fpath):
         return False
     try:
@@ -682,7 +751,8 @@ def rename_session(username: str, session_id: str, new_title: str) -> bool:
 
 
 def delete_session(username: str, session_id: str) -> bool:
-    fpath = os.path.join(get_user_history_dir(username), f"{session_id}.json")
+    sid = validate_session_id(session_id)
+    fpath = os.path.join(get_user_history_dir(username), f"{sid}.json")
     ok = False
     if os.path.exists(fpath):
         os.remove(fpath)
@@ -720,6 +790,7 @@ def load_pins(username: str) -> list[str]:
 
 
 def toggle_pin(username: str, session_id: str, title: str) -> list[str]:
+    sid = validate_session_id(session_id)
     p = os.path.join(SIDEBAR_DIR, f"{user_data_key(username)}.json")
     data: dict[str, Any] = {}
     if os.path.exists(p):
