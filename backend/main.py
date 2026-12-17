@@ -19,12 +19,20 @@ _cors_env = os.environ.get("CORS_ALLOW_ORIGINS", "").strip()
 _allowed_origins = (
     [o.strip() for o in _cors_env.split(",") if o.strip()]
     if _cors_env
-    else ["http://127.0.0.1:8000", "http://localhost:8000", "http://127.0.0.1:5173", "http://localhost:5173"]
+    else [
+        "https://kyudo-ai-qf5m-brown.vercel.app",
+        "https://kyudoai.onrender.com",
+        "http://127.0.0.1:8000",
+        "http://localhost:8000",
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+    ]
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
+    allow_origin_regex=r"^https://([a-zA-Z0-9-]+\.)*vercel\.app$|^http://(127\.0\.0\.1|localhost)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
